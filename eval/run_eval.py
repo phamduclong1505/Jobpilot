@@ -1,0 +1,74 @@
+"""So sanh cac model tren data/test.jsonl cho tac vu MATCH.
+
+    python eval/run_eval.py --models jobpilot-ft groq-llama --limit 100
+
+Metric: ti le JSON hop le, accuracy cua label, do tre trung binh.
+Ket qua in ra man hinh va ghi vao eval/results.md (dua bang nay vao README).
+"""
+import argparse
+import json
+import statistics
+import sys
+import time
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+load_dotenv(ROOT / "backend" / ".env")
+
+from app import llm  # noqa: E402
+
+
+def evaluate(model: str, rows: list[dict], sleep: float) -> dict:
+    valid = correct = 0
+    latencies = []
+    for i, row in enumerate(rows):
+        system, user = row["messages"][0]["content"], row["messages"][1]["content"]
+        try:
+            text, latency = llm.chat(model, system, user, temperature=0)
+            latencies.append(latency)
+            pred = llm.extract_json(text)
+            valid += 1
+            correct += pred.get("label") == row["gold_label"]
+        except Exception as e:
+            print(f"  [{model}] #{i} error: {str(e)[:100]}")
+        time.sleep(sleep)
+    n = len(rows)
+    return {
+        "model": model,
+        "n": n,
+        "json_valid": valid / n,
+        "accuracy": correct / n,
+        "latency": statistics.mean(latencies) if latencies else 0,
+    }
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--models", nargs="+", required=True)
+    p.add_argument("--limit", type=int, default=300)
+    p.add_argument("--sleep", type=float, default=0.0)
+    args = p.parse_args()
+
+    with (ROOT / "data" / "test.jsonl").open(encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f][: args.limit]
+
+    lines = [
+        "| Model | N | JSON hợp lệ | Accuracy label | Độ trễ TB (s) |",
+        "|---|---|---|---|---|",
+    ]
+    for m in args.models:
+        print(f"Evaluating {m} on {len(rows)} samples...")
+        r = evaluate(m, rows, args.sleep)
+        lines.append(
+            f"| {r['model']} | {r['n']} | {r['json_valid']:.1%} | {r['accuracy']:.1%} | {r['latency']:.2f} |"
+        )
+    table = "\n".join(lines)
+    print("\n" + table)
+    (ROOT / "eval" / "results.md").write_text(table + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
