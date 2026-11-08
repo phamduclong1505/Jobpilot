@@ -15,7 +15,7 @@ MODELS = {
     },
     "groq-llama": {
         "base_url": "https://api.groq.com/openai/v1",
-        "model": "llama-3.3-70b-versatile",
+        "model": "openai/gpt-oss-120b",
         "api_key_env": "GROQ_API_KEY",
     },
     "gemini-flash": {
@@ -56,3 +56,19 @@ def extract_json(text: str) -> dict:
 def chat_json(name: str, system: str, user: str) -> tuple[dict, float]:
     text, latency = chat(name, system, user, temperature=0)
     return extract_json(text), latency
+
+
+def chat_messages(name: str, messages: list[dict], tools: list[dict] | None = None,
+                  temperature: float = 0.2):
+    """Goi nhieu luot / tool calling. Tra ve message cua assistant (object cua SDK)."""
+    client, model = _client(name)
+    kwargs = {"model": model, "temperature": temperature, "messages": messages}
+    if tools:
+        kwargs["tools"] = tools
+        kwargs["tool_choice"] = "auto"
+    return client.chat.completions.create(**kwargs).choices[0].message
+
+
+def chat_messages_json(name: str, messages: list[dict]) -> dict:
+    msg = chat_messages(name, messages, temperature=0)
+    return extract_json(msg.content or "")

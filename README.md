@@ -58,3 +58,18 @@ npm run dev                                           # http://localhost:5173
 
 `GET /api/models` · `POST /api/cv/extract-text` · `POST /api/cv/parse` · `POST /api/match` ·
 `POST /api/cover-letter` · `GET|POST /api/applications` · `PATCH|DELETE /api/applications/{id}`
+
+## Tính năng Agent / RAG
+
+| Tính năng | Backend | API |
+|---|---|---|
+| **Agent tìm việc** — vòng lặp tool calling: `search_jobs` (Remotive, RemoteOK, Arbeitnow), `fetch_rss` (We Work Remotely hoặc RSS bất kỳ), `rank_jobs` (embedding), `shortlist`, `remember` | `app/agent.py`, `app/jobs_agent.py`, `app/job_sources.py` | `POST /api/agent/jobs` |
+| **Kanban** — CRUD đầy đủ, kéo thả, ghi chú/liên hệ/JD/ngày follow-up | `app/main.py` | `/api/applications` |
+| **Agent follow-up** — quét pipeline, tạo nhắc việc + email nháp; chạy tay hoặc **cron** (APScheduler, `FOLLOWUP_CRON`, giờ UTC) | `app/followup.py` | `POST /api/agent/followup`, `/api/reminders`, `/api/agent/runs` |
+| **Memory** — bộ nhớ dài hạn dùng chung cho các agent (agent tự ghi qua tool `remember`, người dùng CRUD) | `app/memory.py` | `/api/memory` |
+| **Phỏng vấn mô phỏng** — lập câu hỏi theo JD, chấm từng câu (0-10) dựa trên toàn bộ hội thoại, tối đa 1 câu hỏi vặn/câu, tổng kết cuối buổi | `app/interview.py` | `/api/interview/*` |
+| **Match CV–JD bằng RAG** — chia chunk CV/JD → embedding → mỗi yêu cầu JD truy hồi đoạn CV gần nghĩa nhất → đưa bằng chứng vào LLM; điểm = 70% LLM + 30% ngữ nghĩa | `app/embeddings.py`, `app/rag.py` | `POST /api/match` (`rag: false` để dùng cách cũ) |
+
+Embedding mặc định dùng Gemini (`gemini-embedding-001`, cần `GEMINI_API_KEY`), có cache trong DB.
+Không có key → tự fallback sang hashing embedding offline (chạy được nhưng kém ngữ nghĩa hơn).
+Agent cần model hỗ trợ tool calling (mặc định `groq-llama`, cấu hình `AGENT_MODEL`).

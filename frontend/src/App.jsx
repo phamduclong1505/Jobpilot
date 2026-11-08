@@ -3,11 +3,15 @@ import { api } from "./api";
 import CvPage from "./pages/CvPage.jsx";
 import MatchPage from "./pages/MatchPage.jsx";
 import ApplicationsPage from "./pages/ApplicationsPage.jsx";
+import JobsPage from "./pages/JobsPage.jsx";
+import InterviewPage from "./pages/InterviewPage.jsx";
 
 const TABS = [
   { id: "cv", label: "1. CV" },
   { id: "match", label: "2. Match JD" },
-  { id: "apps", label: "3. Applications" },
+  { id: "jobs", label: "3. Tìm việc (Agent)" },
+  { id: "apps", label: "4. Applications" },
+  { id: "interview", label: "5. Phỏng vấn thử" },
 ];
 
 export default function App() {
@@ -59,7 +63,9 @@ export default function App() {
 
       {tab === "cv" && <CvPage resume={resume} setResume={setResume} model={model} />}
       {tab === "match" && <MatchPage resume={resume} model={model} />}
-      {tab === "apps" && <ApplicationsPage />}
+      {tab === "jobs" && <JobsPage resume={resume} model={model} />}
+      {tab === "apps" && <ApplicationsPage model={model} />}
+      {tab === "interview" && <InterviewPage resume={resume} model={model} />}
     </div>
   );
 }

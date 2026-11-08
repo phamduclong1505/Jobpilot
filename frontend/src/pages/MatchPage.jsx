@@ -29,7 +29,7 @@ export default function MatchPage({ resume, model }) {
   }
 
   async function save() {
-    await api.createApp({ company, role, score: match?.result?.score ?? null });
+    await api.createApp({ company, role, jd, score: match?.result?.score ?? null });
     setSaved(true);
   }
 
@@ -67,6 +67,11 @@ export default function MatchPage({ resume, model }) {
           <h3>
             {r.label} — {r.score}/100
           </h3>
+          {r.semantic_score != null && (
+            <p className="muted">
+              LLM: {r.llm_score} · Ngữ nghĩa (embedding): {r.semantic_score} → tổng 70/30
+            </p>
+          )}
           <p>{r.reason}</p>
           <p>
             <b>Có:</b> {(r.matched_skills || []).join(", ") || "—"}
@@ -74,6 +79,20 @@ export default function MatchPage({ resume, model }) {
           <p>
             <b>Thiếu:</b> {(r.missing_skills || []).join(", ") || "—"}
           </p>
+          {match.semantic && (
+            <details>
+              <summary>Bằng chứng RAG ({match.semantic.backend})</summary>
+              {match.semantic.requirements.map((q, i) => (
+                <div key={i} className="evidence">
+                  <div className="bar">
+                    <span style={{ width: `${q.score}%` }} />
+                  </div>
+                  <b>{q.score}</b> {q.requirement}
+                  <div className="muted">↳ {q.evidence[0]}</div>
+                </div>
+              ))}
+            </details>
+          )}
           <button onClick={save} disabled={!company || !role || saved}>
             {saved ? "Đã lưu ✓" : "Lưu vào Applications"}
           </button>
