@@ -1,8 +1,6 @@
 import io
 import json
-import os
 from contextlib import asynccontextmanager
-from datetime import datetime
 
 from dotenv import load_dotenv
 
@@ -10,43 +8,26 @@ load_dotenv()
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from pydantic import BaseModel  # noqa: E402
+from pydantic import BaseModel, Field  # noqa: E402
 from pypdf import PdfReader  # noqa: E402
 from sqlmodel import Session, select  # noqa: E402
 
-from . import interview, llm, prompts, rag  # noqa: E402
-from .db import (STATUSES, AgentRun, Application, InterviewSession, Memory,  # noqa: E402
-                 Reminder, engine, get_session, init_db)
-from .followup import run_followup  # noqa: E402
-from .jobs_agent import run_job_search  # noqa: E402
-from .memory import set_memory  # noqa: E402
+import os  # noqa: E402
 
-
-def default_model(task: str) -> str:
-    return os.getenv(f"{task.upper()}_MODEL", "groq-llama")
+from . import ingest, llm, prompts  # noqa: E402
+from . import match as matcher  # noqa: E402
+from .agent import career, memory  # noqa: E402
+from .agent.core import Budget  # noqa: E402
+from .agent.reflection import write_cover_letter  # noqa: E402
+from .db import AgentRun, engine, get_session, init_db  # noqa: E402
+from .rag.answer import ask  # noqa: E402
+from .rag.retriever import RetrievalConfig, get_index  # noqa: E402
 
 
 @asynccontextmanager
 async def lifespan(_app):
     init_db()
-    scheduler = None
-    cron = os.getenv("FOLLOWUP_CRON", "").strip()
-    if cron:
-        from apscheduler.schedulers.background import BackgroundScheduler
-        from apscheduler.triggers.cron import CronTrigger
-
-        def job():
-            try:
-                run_followup(default_model("agent"), trigger="cron")
-            except Exception as e:  # cron khong duoc lam sap server
-                print("followup cron failed:", e)
-
-        scheduler = BackgroundScheduler(timezone="UTC")
-        scheduler.add_job(job, CronTrigger.from_crontab(cron, timezone="UTC"), id="followup")
-        scheduler.start()
     yield
-    if scheduler:
-        scheduler.shutdown(wait=False)
 
 
 app = FastAPI(title="JobPilot API", lifespan=lifespan)
@@ -57,16 +38,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-MAX_CHARS = 12000  # gioi han do dai input de tiet kiem token
+MAX_CHARS = 12000
 
 
-def run_llm(fn, *args):
+def guarded(fn, *args, **kw):
     try:
-        return fn(*args)
-    except ValueError as e:
+        with llm.track_usage() as u:
+            out = fn(*args, **kw)
+        return out, u.summary()
+    except (ValueError, KeyError) as e:
         raise HTTPException(400, str(e))
-    except Exception as e:  # loi mang, sai API key, model tra JSON hong...
-        raise HTTPException(502, f"LLM error: {e}")
+    except llm.StructuredOutputError as e:
+        raise HTTPException(502, f"Model returned invalid structured output: {e}")
+    except Exception as e:  # loi mang, sai key...
+        raise HTTPException(502, f"LLM/backend error: {type(e).__name__}: {e}")
 
 
 @app.get("/api/health")
@@ -76,18 +61,34 @@ def health():
 
 @app.get("/api/models")
 def list_models():
-    return {
-        "models": list(llm.MODELS),
-        "defaults": {t: default_model(t) for t in ["parse", "match", "write", "agent", "interview"]},
-    }
+    return {"models": list(llm.MODELS),
+            "defaults": {t: llm.default_model(t) for t in ["parse", "match", "write", "agent", "answer"]}}
 
 
+# ---------- Index / corpus ----------
+@app.get("/api/index/stats")
+def index_stats():
+    return get_index().stats()
+
+
+class IngestReq(BaseModel):
+    queries: list[str] = Field(min_length=1, max_length=10)
+    sources: list[str] | None = None
+    per_query: int = Field(30, ge=1, le=50)
+
+
+@app.post("/api/index/ingest")
+def index_ingest(req: IngestReq):
+    out = ingest.crawl(req.queries, req.sources, req.per_query)
+    return {**out, "index": get_index().stats()}
+
+
+# ---------- CV ----------
 @app.post("/api/cv/extract-text")
 async def extract_text(file: UploadFile = File(...)):
     data = await file.read()
     if file.filename.lower().endswith(".pdf"):
-        reader = PdfReader(io.BytesIO(data))
-        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        text = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(data)).pages)
     else:
         text = data.decode("utf-8", errors="ignore")
     if not text.strip():
@@ -102,344 +103,131 @@ class ParseReq(BaseModel):
 
 @app.post("/api/cv/parse")
 def parse_cv(req: ParseReq):
-    model = req.model or default_model("parse")
-    data, latency = run_llm(llm.chat_json, model, prompts.PARSE_SYSTEM, req.resume[:MAX_CHARS])
-    return {"model": model, "latency": round(latency, 2), "result": data}
+    model = req.model or llm.default_model("parse")
+    (data, latency), usage = guarded(llm.chat_json, model, prompts.PARSE_SYSTEM, req.resume[:MAX_CHARS])
+    return {"model": model, "latency": round(latency, 2), "result": data, "usage": usage}
 
 
+# ---------- Search / Ask (RAG) ----------
+class SearchReq(BaseModel):
+    query: str = Field(min_length=2)
+    config: dict = Field(default_factory=dict)
+
+
+def _cfg(d: dict, **default) -> RetrievalConfig:
+    try:
+        return RetrievalConfig(**{**default, **d})
+    except TypeError as e:
+        raise HTTPException(400, f"bad config: {e}")
+
+
+@app.post("/api/search")
+def search(req: SearchReq):
+    res, usage = guarded(get_index().search, req.query, _cfg(req.config))
+    return {**res, "usage": usage}
+
+
+class AskReq(SearchReq):
+    model: str | None = None
+
+
+@app.post("/api/ask")
+def ask_api(req: AskReq):
+    res, usage = guarded(ask, req.query, _cfg(req.config, k=6), req.model)
+    return {**res, "usage": usage}
+
+
+# ---------- Match & cover letter ----------
 class MatchReq(BaseModel):
     resume: str
-    jd: str
+    jd: str = ""
+    job_id: str | None = None
     model: str | None = None
-    rag: bool = True
+    reflect: bool = True
+
+
+def _jd(req: MatchReq) -> str:
+    if req.job_id:
+        j = get_index().jobs.get(req.job_id)
+        if not j:
+            raise HTTPException(404, "job not found")
+        return f"{j.title} @ {j.company}\n{j.description}"
+    if not req.jd.strip():
+        raise HTTPException(400, "jd or job_id required")
+    return req.jd[:MAX_CHARS]
 
 
 @app.post("/api/match")
-def match(req: MatchReq):
-    model = req.model or default_model("match")
-    resume, jd = req.resume[:MAX_CHARS], req.jd[:MAX_CHARS]
-    if not req.rag:
-        data, latency = run_llm(llm.chat_json, model, prompts.MATCH_SYSTEM, prompts.match_user(resume, jd))
-        return {"model": model, "latency": round(latency, 2), "result": data}
-
-    # RAG: embedding + truy hoi bang chung -> LLM cham -> tron voi diem ngu nghia
-    sem = rag.semantic_match(resume, jd)
-    user = prompts.match_user(resume, jd) + "\n\n" + rag.evidence_prompt(sem)
-    data, latency = run_llm(llm.chat_json, model, prompts.MATCH_RAG_SYSTEM, user)
-    llm_score = int(data.get("score") or 0)
-    data["llm_score"] = llm_score
-    data["semantic_score"] = sem["semantic_score"]
-    data["score"] = round(0.7 * llm_score + 0.3 * sem["semantic_score"])
-    return {"model": model, "latency": round(latency, 2), "result": data, "semantic": sem}
+def match_api(req: MatchReq):
+    res, usage = guarded(matcher.match, req.resume[:MAX_CHARS], _jd(req), req.model)
+    return {"result": res, "usage": usage}
 
 
 @app.post("/api/cover-letter")
-def cover_letter(req: MatchReq):
-    model = req.model or default_model("write")
-    user = prompts.match_user(req.resume[:MAX_CHARS], req.jd[:MAX_CHARS])
-    text, latency = run_llm(llm.chat, model, prompts.COVER_SYSTEM, user, 0.7)
-    return {"model": model, "latency": round(latency, 2), "result": text}
+def cover_letter_api(req: MatchReq):
+    res, usage = guarded(write_cover_letter, req.resume[:MAX_CHARS], _jd(req), model=req.model,
+                         reflect=req.reflect)
+    return {"result": res, "usage": usage}
 
 
-
-
-# ---------- Applications (Kanban CRUD) ----------
-class AppIn(BaseModel):
-    company: str
-    role: str
-    url: str = ""
-    score: int | None = None
-    status: str = "saved"
-    notes: str = ""
-    jd: str = ""
-    contact: str = ""
-    source: str = ""
-    next_follow_up: datetime | None = None
-
-
-class AppPatch(BaseModel):
-    company: str | None = None
-    role: str | None = None
-    url: str | None = None
-    score: int | None = None
-    status: str | None = None
-    notes: str | None = None
-    jd: str | None = None
-    contact: str | None = None
-    next_follow_up: datetime | None = None
-
-
-def _get_app(session: Session, app_id: int) -> Application:
-    item = session.get(Application, app_id)
-    if not item:
-        raise HTTPException(404, "Not found")
-    return item
-
-
-@app.get("/api/applications")
-def list_apps(session: Session = Depends(get_session)):
-    return session.exec(select(Application).order_by(Application.created_at.desc())).all()
-
-
-@app.get("/api/applications/{app_id}")
-def get_app(app_id: int, session: Session = Depends(get_session)):
-    return _get_app(session, app_id)
-
-
-@app.post("/api/applications")
-def create_app(body: AppIn, session: Session = Depends(get_session)):
-    if body.status not in STATUSES:
-        raise HTTPException(400, f"status must be one of {STATUSES}")
-    item = Application(**body.model_dump())
-    if item.status != "saved":
-        item.applied_at = datetime.utcnow()
-    session.add(item)
-    session.commit()
-    session.refresh(item)
-    return item
-
-
-@app.patch("/api/applications/{app_id}")
-def update_app(app_id: int, body: AppPatch, session: Session = Depends(get_session)):
-    item = _get_app(session, app_id)
-    changes = body.model_dump(exclude_unset=True)
-    if "status" in changes:
-        if changes["status"] not in STATUSES:
-            raise HTTPException(400, f"status must be one of {STATUSES}")
-        if changes["status"] != item.status:
-            if changes["status"] == "applied" and not item.applied_at:
-                item.applied_at = datetime.utcnow()
-            # doi trang thai -> cac nhac nho cu khong con dung
-            for r in session.exec(select(Reminder).where(Reminder.app_id == app_id, Reminder.done == False)):  # noqa: E712
-                r.done = True
-                session.add(r)
-    for k, v in changes.items():
-        setattr(item, k, v)
-    item.last_activity_at = datetime.utcnow()
-    session.add(item)
-    session.commit()
-    session.refresh(item)
-    return item
-
-
-@app.delete("/api/applications/{app_id}")
-def delete_app(app_id: int, session: Session = Depends(get_session)):
-    session.delete(_get_app(session, app_id))
-    for r in session.exec(select(Reminder).where(Reminder.app_id == app_id)):
-        session.delete(r)
-    session.commit()
-    return {"ok": True}
-
-
-# ---------- Reminders + follow-up agent ----------
-@app.get("/api/reminders")
-def list_reminders(include_done: bool = False, session: Session = Depends(get_session)):
-    q = select(Reminder).order_by(Reminder.due_at)
-    if not include_done:
-        q = q.where(Reminder.done == False)  # noqa: E712
-    return session.exec(q).all()
-
-
-class ReminderPatch(BaseModel):
-    done: bool | None = None
-    message: str | None = None
-    email_draft: str | None = None
-
-
-@app.patch("/api/reminders/{rid}")
-def update_reminder(rid: int, body: ReminderPatch, session: Session = Depends(get_session)):
-    r = session.get(Reminder, rid)
-    if not r:
-        raise HTTPException(404, "Not found")
-    for k, v in body.model_dump(exclude_unset=True).items():
-        setattr(r, k, v)
-    session.add(r)
-    session.commit()
-    session.refresh(r)
-    return r
-
-
-@app.delete("/api/reminders/{rid}")
-def delete_reminder(rid: int, session: Session = Depends(get_session)):
-    r = session.get(Reminder, rid)
-    if r:
-        session.delete(r)
-        session.commit()
-    return {"ok": True}
-
-
+# ---------- Agent ----------
 class AgentReq(BaseModel):
+    resume: str
+    request: str = ""
+    mode: str = Field("react", pattern="^(react|plan)$")
     model: str | None = None
+    max_steps: int = Field(12, ge=1, le=30)
+    max_cost_usd: float = Field(0.05, gt=0, le=1)
 
 
-@app.post("/api/agent/followup")
-def followup_now(req: AgentReq):
-    model = req.model or default_model("agent")
-    return {"model": model, **run_llm(run_followup, model)}
+@app.post("/api/agent/run")
+def agent_run(req: AgentReq):
+    model = req.model or llm.default_model("agent")
+    budget = Budget(max_steps=req.max_steps, max_cost_usd=req.max_cost_usd)
+    out, _ = guarded(career.run, req.resume[:MAX_CHARS], req.request, model, req.mode, budget)
+    with Session(engine) as s:
+        run = AgentRun(mode=req.mode, request=req.request, final=out["final"], stopped=out["stopped"],
+                       result=json.dumps({k: out[k] for k in ("shortlist", "matches", "letters")}, default=str),
+                       trace=json.dumps(out["trace"], default=str), usage=json.dumps(out["usage"]))
+        s.add(run)
+        s.commit()
+        s.refresh(run)
+    return {"run_id": run.id, "model": model, **out}
 
 
 @app.get("/api/agent/runs")
-def agent_runs(limit: int = 10, session: Session = Depends(get_session)):
+def agent_runs(limit: int = 20, session: Session = Depends(get_session)):
     runs = session.exec(select(AgentRun).order_by(AgentRun.created_at.desc()).limit(limit)).all()
-    return [{**r.model_dump(exclude={"trace"}), "trace": json.loads(r.trace)} for r in runs]
+    return [{"id": r.id, "mode": r.mode, "request": r.request, "stopped": r.stopped,
+             "usage": json.loads(r.usage), "created_at": r.created_at} for r in runs]
 
 
-@app.get("/api/agent/schedule")
-def agent_schedule():
-    return {"followup_cron": os.getenv("FOLLOWUP_CRON", "").strip() or None, "timezone": "UTC"}
+@app.get("/api/agent/runs/{rid}")
+def agent_run_get(rid: int, session: Session = Depends(get_session)):
+    r = session.get(AgentRun, rid)
+    if not r:
+        raise HTTPException(404, "not found")
+    return {**r.model_dump(exclude={"trace", "result", "usage"}), "trace": json.loads(r.trace),
+            "result": json.loads(r.result), "usage": json.loads(r.usage)}
 
 
-# ---------- Job search agent ----------
-class JobSearchReq(BaseModel):
-    resume: str
-    request: str = ""
-    max_results: int = 8
-    model: str | None = None
-
-
-@app.post("/api/agent/jobs")
-def job_search(req: JobSearchReq):
-    model = req.model or default_model("agent")
-    out = run_llm(run_job_search, model, req.resume[:MAX_CHARS], req.request, min(req.max_results, 20))
-    with Session(engine) as s:
-        s.add(AgentRun(kind="job_search", summary=out["final"], trace=json.dumps(out["trace"])))
-        s.commit()
-    return {"model": model, **out}
-
-
-# ---------- Memory CRUD ----------
+# ---------- Memory ----------
 class MemoryIn(BaseModel):
-    key: str
-    value: str
+    text: str = Field(min_length=3)
+    kind: str = "preference"
 
 
 @app.get("/api/memory")
-def list_memory(session: Session = Depends(get_session)):
-    return session.exec(select(Memory).order_by(Memory.key)).all()
+def memory_list():
+    return memory.all_items()
 
 
-@app.put("/api/memory")
-def put_memory(body: MemoryIn):
-    if not body.key.strip():
-        raise HTTPException(400, "key required")
-    return set_memory(body.key.strip(), body.value)
+@app.post("/api/memory")
+def memory_add(body: MemoryIn):
+    return memory.add(body.text, body.kind)
 
 
 @app.delete("/api/memory/{mid}")
-def delete_memory(mid: int, session: Session = Depends(get_session)):
-    m = session.get(Memory, mid)
-    if m:
-        session.delete(m)
-        session.commit()
+def memory_delete(mid: int):
+    memory.delete(mid)
     return {"ok": True}
-
-
-# ---------- Mock interview (multi-turn) ----------
-class InterviewStart(BaseModel):
-    jd: str
-    resume: str = ""
-    role: str = ""
-    num_questions: int = 5
-    language: str = "Vietnamese"
-    model: str | None = None
-
-
-class InterviewAnswer(BaseModel):
-    answer: str
-
-
-def _iv_view(iv: InterviewSession) -> dict:
-    turns = json.loads(iv.turns)
-    return {"id": iv.id, "role": iv.role, "status": iv.status, "model": iv.model,
-            "total_planned": len(json.loads(iv.plan)), "turns": turns,
-            "current_question": turns[-1]["question"] if iv.status == "active" and turns else None,
-            "summary": json.loads(iv.summary) if iv.summary else None, "created_at": iv.created_at}
-
-
-def _iv_lang(iv: InterviewSession) -> str:
-    plan = json.loads(iv.plan)
-    return plan[0].get("_lang", "Vietnamese") if plan else "Vietnamese"
-
-
-@app.post("/api/interview/start")
-def interview_start(req: InterviewStart, session: Session = Depends(get_session)):
-    model = req.model or default_model("interview")
-    n = max(1, min(req.num_questions, 10))
-    qs = run_llm(interview.plan, model, req.jd[:MAX_CHARS], req.resume[:MAX_CHARS], n, req.language)
-    if not qs:
-        raise HTTPException(502, "LLM returned no questions")
-    qs[0]["_lang"] = req.language
-    first = {"question": qs[0]["question"], "type": qs[0].get("type"), "focus": qs[0].get("focus"),
-             "kind": "main", "plan_index": 0}
-    iv = InterviewSession(role=req.role, jd=req.jd[:MAX_CHARS], resume=req.resume[:MAX_CHARS], model=model,
-                          plan=interview.dumps(qs), turns=interview.dumps([first]))
-    session.add(iv)
-    session.commit()
-    session.refresh(iv)
-    return _iv_view(iv)
-
-
-def _finish(iv: InterviewSession, turns: list[dict]):
-    answered = [t for t in turns if t.get("answer") is not None]
-    iv.status = "done"
-    iv.turns = interview.dumps(answered)
-    if answered:
-        iv.summary = interview.dumps(run_llm(interview.summarize, iv.model, iv.jd, answered, _iv_lang(iv)))
-
-
-@app.post("/api/interview/{iid}/answer")
-def interview_answer(iid: int, body: InterviewAnswer, session: Session = Depends(get_session)):
-    iv = session.get(InterviewSession, iid)
-    if not iv:
-        raise HTTPException(404, "Not found")
-    if iv.status != "active":
-        raise HTTPException(400, "Interview already finished")
-    plan, turns = json.loads(iv.plan), json.loads(iv.turns)
-    cur = turns[-1]
-    cur["answer"] = body.answer
-    cur.update(run_llm(interview.grade, iv.model, iv.jd, iv.resume, turns, _iv_lang(iv)))
-
-    follow, nxt = cur.get("follow_up"), cur["plan_index"] + 1
-    if follow and cur["kind"] == "main":  # toi da 1 cau hoi van cho moi cau chinh
-        turns.append({"question": follow, "kind": "follow_up", "plan_index": cur["plan_index"],
-                      "type": cur.get("type"), "focus": cur.get("focus")})
-        iv.turns = interview.dumps(turns)
-    elif nxt < len(plan):
-        q = plan[nxt]
-        turns.append({"question": q["question"], "type": q.get("type"), "focus": q.get("focus"),
-                      "kind": "main", "plan_index": nxt})
-        iv.turns = interview.dumps(turns)
-    else:
-        _finish(iv, turns)
-    session.add(iv)
-    session.commit()
-    session.refresh(iv)
-    return _iv_view(iv)
-
-
-@app.post("/api/interview/{iid}/finish")
-def interview_finish(iid: int, session: Session = Depends(get_session)):
-    iv = session.get(InterviewSession, iid)
-    if not iv:
-        raise HTTPException(404, "Not found")
-    if iv.status == "active":
-        _finish(iv, json.loads(iv.turns))
-        session.add(iv)
-        session.commit()
-        session.refresh(iv)
-    return _iv_view(iv)
-
-
-@app.get("/api/interview")
-def interview_list(session: Session = Depends(get_session)):
-    rows = session.exec(select(InterviewSession).order_by(InterviewSession.created_at.desc()).limit(20)).all()
-    return [{"id": r.id, "role": r.role, "status": r.status, "created_at": r.created_at,
-             "overall_score": json.loads(r.summary).get("overall_score") if r.summary else None} for r in rows]
-
-
-@app.get("/api/interview/{iid}")
-def interview_get(iid: int, session: Session = Depends(get_session)):
-    iv = session.get(InterviewSession, iid)
-    if not iv:
-        raise HTTPException(404, "Not found")
-    return _iv_view(iv)

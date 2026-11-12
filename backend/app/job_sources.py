@@ -12,15 +12,19 @@ DEFAULT_RSS = "https://weworkremotely.com/categories/remote-programming-jobs.rss
 
 
 def _clean(s: str | None) -> str:
-    s = re.sub(r"<[^>]+>", " ", html.unescape(s or ""))
-    return re.sub(r"\s+", " ", s).strip()
+    """Bo HTML nhung GIU xuong dong (can cho chunking theo muc cua JD)."""
+    s = html.unescape(s or "")
+    s = re.sub(r"(?i)<\s*(br|/p|/li|/h\d|/div|li|h\d)[^>]*>", "\n", s)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = re.sub(r"[ \t\r\f\v]+", " ", s)
+    return re.sub(r"\n\s*\n+", "\n", s).strip()
 
 
 def _job(source, title, company, location, url, tags, description, posted):
     jid = hashlib.md5(f"{source}|{url}".encode()).hexdigest()[:10]
     return {"id": jid, "source": source, "title": _clean(title), "company": _clean(company),
             "location": _clean(location) or "Remote", "url": url, "tags": list(tags or [])[:10],
-            "description": _clean(description)[:3000], "posted_at": str(posted or "")[:10]}
+            "description": _clean(description)[:8000], "posted_at": str(posted or "")[:10]}
 
 
 def _match(job: dict, query: str) -> bool:

@@ -1,0 +1,43 @@
+"""Khoi tao dung chung cho script eval: path, env, DB rieng cho fixture (khong dung DB that)."""
+import json
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EVAL = ROOT / "eval"
+FIXTURES = EVAL / "fixtures"
+RESULTS = EVAL / "results"
+
+
+def setup(corpus: str = "fixtures", offline: bool = False):
+    """corpus='fixtures' -> SQLite rieng nap tu fixtures/jobs.jsonl; 'main' -> DB cua app (backend/.env)."""
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / "backend" / ".env")
+    if offline:
+        os.environ["EMBED_OFFLINE"] = "1"
+    if corpus == "fixtures":
+        (EVAL / ".cache").mkdir(exist_ok=True)
+        os.environ["DATABASE_URL"] = f"sqlite:///{(EVAL / '.cache' / 'fixtures.db').as_posix()}"
+    elif os.environ.get("DATABASE_URL", "").startswith("sqlite:///./"):
+        os.environ["DATABASE_URL"] = "sqlite:///" + (ROOT / "backend" / os.environ["DATABASE_URL"][12:]).as_posix()
+    sys.path.insert(0, str(ROOT / "backend"))
+    sys.path.insert(0, str(EVAL))
+    from app.db import init_db
+    init_db()
+    if corpus == "fixtures":
+        from app.ingest import load_jsonl
+        load_jsonl(FIXTURES / "jobs.jsonl")
+
+
+def read_jsonl(path) -> list[dict]:
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def write_result(name: str, markdown: str, raw: dict | list | None = None):
+    RESULTS.mkdir(exist_ok=True)
+    (RESULTS / f"{name}.md").write_text(markdown + "\n", encoding="utf-8")
+    if raw is not None:
+        (RESULTS / f"{name}.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1, default=str),
+                                              encoding="utf-8")

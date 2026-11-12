@@ -1,0 +1,13 @@
+Tran Thi B - Frontend Developer
+Da Nang, Vietnam | remote only
+
+EXPERIENCE
+PixelHouse - Frontend Developer (2021 - now)
+- Built React + TypeScript dashboards used by 50k users
+- Migrated pages to Next.js server rendering, improved LCP by 40%
+- Wrote component tests with Jest and React Testing Library
+Freelance (2019 - 2021)
+- Built websites with Vue.js and Tailwind CSS for small businesses
+
+SKILLS
+React, TypeScript, Next.js, JavaScript, CSS, Tailwind, Jest, Figma basics, Node.js basics

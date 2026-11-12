@@ -1,29 +1,123 @@
-"""Registry model: moi model chi la (base_url, model, api_key) cua mot API tuong thich OpenAI.
-Doi giua model fine-tune va model API chi can sua cau hinh, khong sua code."""
+"""LLM client tu viet tren SDK OpenAI-compatible (khong dung framework).
+
+- Registry model: doi model chi can doi cau hinh.
+- Theo doi usage (token, chi phi, do tre) qua contextvar -> agent dung de tinh ngan sach, trace.
+- Structured output: validate bang Pydantic, loi -> gui lai thong bao loi cho model tu sua (retry).
+"""
+from __future__ import annotations
+
 import json
 import os
 import re
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from typing import Any, TypeVar
 
 from openai import OpenAI
+from pydantic import BaseModel, ValidationError
 
-MODELS = {
+# Gia USD / 1M token (input, output). Gia tham khao, ghi de bang env <NAME>_PRICE="in,out".
+MODELS: dict[str, dict] = {
     "jobpilot-ft": {
         "base_url": os.getenv("FT_BASE_URL", "http://localhost:8080/v1"),
         "model": "jobpilot-ft",
         "api_key_env": None,
+        "price": (0.0, 0.0),
     },
     "groq-llama": {
         "base_url": "https://api.groq.com/openai/v1",
         "model": "openai/gpt-oss-120b",
         "api_key_env": "GROQ_API_KEY",
+        "price": (0.15, 0.75),
     },
     "gemini-flash": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
         "model": "gemini-2.0-flash",
         "api_key_env": "GEMINI_API_KEY",
+        "price": (0.10, 0.40),
     },
 }
+
+
+def default_model(task: str) -> str:
+    return os.getenv(f"{task.upper()}_MODEL", "groq-llama")
+
+
+def _price(name: str) -> tuple[float, float]:
+    env = os.getenv(f"{name.upper().replace('-', '_')}_PRICE")
+    if env:
+        a, b = env.split(",")
+        return float(a), float(b)
+    return MODELS[name]["price"]
+
+
+# ---------------- usage tracking ----------------
+@dataclass
+class Call:
+    model: str
+    prompt_tokens: int
+    completion_tokens: int
+    cost: float
+    latency: float
+
+
+@dataclass
+class Usage:
+    calls: list[Call] = field(default_factory=list)
+
+    @property
+    def tokens(self) -> int:
+        return sum(c.prompt_tokens + c.completion_tokens for c in self.calls)
+
+    @property
+    def cost(self) -> float:
+        return sum(c.cost for c in self.calls)
+
+    @property
+    def latency(self) -> float:
+        return sum(c.latency for c in self.calls)
+
+    def summary(self) -> dict:
+        return {"llm_calls": len(self.calls), "tokens": self.tokens,
+                "cost_usd": round(self.cost, 6), "llm_latency_s": round(self.latency, 2)}
+
+
+_usage: ContextVar[list[Usage]] = ContextVar("llm_usage", default=[])
+
+
+@contextmanager
+def track_usage():
+    """Moi lan goi LLM trong khoi `with` duoc ghi vao Usage tra ve (long nhau duoc)."""
+    u = Usage()
+    token = _usage.set([*_usage.get(), u])
+    try:
+        yield u
+    finally:
+        _usage.reset(token)
+
+
+def _record(call: Call):
+    for u in _usage.get():
+        u.calls.append(call)
+
+
+# ---------------- core call ----------------
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass
+class Completion:
+    content: str
+    tool_calls: list[ToolCall]
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    latency: float = 0.0
 
 
 def _client(name: str) -> tuple[OpenAI, str]:
@@ -31,23 +125,41 @@ def _client(name: str) -> tuple[OpenAI, str]:
         raise ValueError(f"Unknown model '{name}'. Available: {list(MODELS)}")
     cfg = MODELS[name]
     key = os.getenv(cfg["api_key_env"], "") if cfg["api_key_env"] else ""
-    return OpenAI(base_url=cfg["base_url"], api_key=key or "none", timeout=120), cfg["model"]
+    return OpenAI(base_url=cfg["base_url"], api_key=key or "none", timeout=120, max_retries=2), cfg["model"]
+
+
+def complete(name: str, messages: list[dict], tools: list[dict] | None = None,
+             temperature: float = 0.2) -> Completion:
+    """Diem goi LLM duy nhat cua ca app (test monkeypatch ham nay)."""
+    client, model = _client(name)
+    kwargs: dict[str, Any] = {"model": model, "temperature": temperature, "messages": messages}
+    if tools:
+        kwargs["tools"] = tools
+        kwargs["tool_choice"] = "auto"
+    start = time.time()
+    resp = client.chat.completions.create(**kwargs)
+    latency = time.time() - start
+    msg = resp.choices[0].message
+    pt = getattr(resp.usage, "prompt_tokens", 0) or 0
+    ct = getattr(resp.usage, "completion_tokens", 0) or 0
+    pin, pout = _price(name)
+    _record(Call(name, pt, ct, (pt * pin + ct * pout) / 1e6, latency))
+    return Completion(
+        content=msg.content or "",
+        tool_calls=[ToolCall(c.id, c.function.name, c.function.arguments or "{}") for c in (msg.tool_calls or [])],
+        prompt_tokens=pt, completion_tokens=ct, latency=latency,
+    )
 
 
 def chat(name: str, system: str, user: str, temperature: float = 0.2) -> tuple[str, float]:
-    client, model = _client(name)
-    start = time.time()
-    resp = client.chat.completions.create(
-        model=model,
-        temperature=temperature,
-        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-    )
-    return resp.choices[0].message.content or "", time.time() - start
+    c = complete(name, [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                 temperature=temperature)
+    return c.content, c.latency
 
 
-def extract_json(text: str) -> dict:
-    """Model nho hay boc JSON trong ```json``` hoac kem chu thua, nen lay khoi {...} ngoai cung."""
-    match = re.search(r"\{.*\}", text, re.DOTALL)
+def extract_json(text: str) -> Any:
+    """Model hay boc JSON trong ```json``` hoac kem chu thua -> lay khoi {...}/[...] ngoai cung."""
+    match = re.search(r"\{.*\}|\[.*\]", text, re.DOTALL)
     if not match:
         raise ValueError("Model did not return JSON")
     return json.loads(match.group(0))
@@ -58,17 +170,31 @@ def chat_json(name: str, system: str, user: str) -> tuple[dict, float]:
     return extract_json(text), latency
 
 
-def chat_messages(name: str, messages: list[dict], tools: list[dict] | None = None,
-                  temperature: float = 0.2):
-    """Goi nhieu luot / tool calling. Tra ve message cua assistant (object cua SDK)."""
-    client, model = _client(name)
-    kwargs = {"model": model, "temperature": temperature, "messages": messages}
-    if tools:
-        kwargs["tools"] = tools
-        kwargs["tool_choice"] = "auto"
-    return client.chat.completions.create(**kwargs).choices[0].message
+# ---------------- structured output ----------------
+T = TypeVar("T", bound=BaseModel)
 
 
-def chat_messages_json(name: str, messages: list[dict]) -> dict:
-    msg = chat_messages(name, messages, temperature=0)
-    return extract_json(msg.content or "")
+class StructuredOutputError(RuntimeError):
+    pass
+
+
+def structured(name: str, system: str, user: str, schema: type[T], retries: int = 2,
+               temperature: float = 0.0) -> T:
+    """Goi LLM va ep ket qua theo schema Pydantic. Sai JSON/sai schema -> gui loi lai de model sua."""
+    schema_txt = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+    messages = [
+        {"role": "system", "content": f"{system}\n\nReturn ONLY one JSON object matching this JSON schema:\n{schema_txt}"},
+        {"role": "user", "content": user},
+    ]
+    last_err = ""
+    for _ in range(retries + 1):
+        out = complete(name, messages, temperature=temperature)
+        try:
+            return schema.model_validate(extract_json(out.content))
+        except (ValueError, ValidationError) as e:
+            last_err = str(e)[:1500]
+            messages += [
+                {"role": "assistant", "content": out.content},
+                {"role": "user", "content": f"Your output was invalid:\n{last_err}\nReturn the corrected JSON only."},
+            ]
+    raise StructuredOutputError(f"{schema.__name__}: {last_err}")

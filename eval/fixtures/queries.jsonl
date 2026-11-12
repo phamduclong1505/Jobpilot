@@ -1,0 +1,30 @@
+{"id": "q01", "query": "senior python backend django postgres", "relevant": {"f01": 2, "f02": 1}}
+{"id": "q02", "query": "remote react typescript frontend", "relevant": {"f06": 2, "f12": 1, "f07": 1}}
+{"id": "q03", "query": "kubernetes terraform devops", "relevant": {"f08": 2, "f09": 1, "f23": 1}}
+{"id": "q04", "query": "build RAG systems with vector databases", "relevant": {"f04": 2, "f24": 1}}
+{"id": "q05", "query": "LLM agents tool calling evaluation", "relevant": {"f24": 2, "f04": 1}}
+{"id": "q06", "query": "computer vision pytorch", "relevant": {"f03": 2, "f30": 2}}
+{"id": "q07", "query": "spark kafka airflow pipelines", "relevant": {"f05": 2}}
+{"id": "q08", "query": "mobile developer swift", "relevant": {"f10": 2}}
+{"id": "q09", "query": "android kotlin", "relevant": {"f11": 2}}
+{"id": "q10", "query": "golang microservices grpc", "relevant": {"f13": 2, "f09": 1}}
+{"id": "q11", "query": "entry level data analyst sql dashboards", "relevant": {"f22": 2, "f14": 1}}
+{"id": "q12", "query": "machine learning model deployment and monitoring in production", "relevant": {"f23": 2, "f03": 1}}
+{"id": "q13", "query": "statistics A/B testing data scientist", "relevant": {"f14": 2}}
+{"id": "q14", "query": "fine-tune transformer language models research", "relevant": {"f15": 2, "f04": 1}}
+{"id": "q15", "query": "end-to-end test automation playwright", "relevant": {"f16": 2}}
+{"id": "q16", "query": "application security penetration testing", "relevant": {"f17": 2}}
+{"id": "q17", "query": "spring boot java banking", "relevant": {"f18": 2}}
+{"id": "q18", "query": "rust database internals", "relevant": {"f19": 2}}
+{"id": "q19", "query": "figma ux designer", "relevant": {"f20": 2}}
+{"id": "q20", "query": "engineering manager to lead a team", "relevant": {"f21": 2}}
+{"id": "q21", "query": "internship backend developer", "relevant": {"f29": 2, "f02": 1}}
+{"id": "q22", "query": "laravel php", "relevant": {"f25": 2}}
+{"id": "q23", "query": "embedded c++ automotive", "relevant": {"f26": 2}}
+{"id": "q24", "query": "writing API documentation", "relevant": {"f27": 2}}
+{"id": "q25", "query": "node.js express mongodb fullstack", "relevant": {"f12": 2}}
+{"id": "q26", "query": "on-call reliability prometheus monitoring", "relevant": {"f09": 2, "f08": 1}}
+{"id": "q27", "query": "vue nuxt", "relevant": {"f07": 2}}
+{"id": "q28", "query": "semantic search embeddings", "relevant": {"f04": 2, "f24": 1}}
+{"id": "q29", "query": "mlflow kubeflow", "relevant": {"f23": 2}}
+{"id": "q30", "query": "deep learning on drone crop imagery", "relevant": {"f30": 2, "f03": 1}}

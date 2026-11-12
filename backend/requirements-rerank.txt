@@ -1,0 +1,2 @@
+# Cross-encoder reranker chay local (nang: kem torch)
+sentence-transformers>=3.0
