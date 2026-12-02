@@ -64,11 +64,8 @@ function Trace({ trace }) {
   );
 }
 
-export default function AgentPage({ resume, model }) {
+export default function AgentPage({ resume }) {
   const [request, setRequest] = useState("");
-  const [mode, setMode] = useState("react");
-  const [maxSteps, setMaxSteps] = useState(12);
-  const [maxCost, setMaxCost] = useState(0.05);
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -77,7 +74,7 @@ export default function AgentPage({ resume, model }) {
     setBusy(true);
     setError("");
     try {
-      setRes(await api.runAgent({ resume, request, mode, model, max_steps: maxSteps, max_cost_usd: maxCost }));
+      setRes(await api.runAgent({ resume, request }));
     } catch (e) {
       setError(e.message);
     }
@@ -96,19 +93,6 @@ export default function AgentPage({ resume, model }) {
         onChange={(e) => setRequest(e.target.value)}
       />
       <div className="row cfg">
-        <label>
-          Mode{" "}
-          <select value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="react">ReAct</option>
-            <option value="plan">Plan-and-Execute</option>
-          </select>
-        </label>
-        <label>
-          max steps <input type="number" min={1} max={30} value={maxSteps} onChange={(e) => setMaxSteps(+e.target.value)} />
-        </label>
-        <label>
-          max $ <input type="number" step={0.01} min={0.01} max={1} value={maxCost} onChange={(e) => setMaxCost(+e.target.value)} />
-        </label>
         <button onClick={run} disabled={busy}>
           {busy ? "Agent đang chạy..." : "Chạy agent"}
         </button>
@@ -119,7 +103,7 @@ export default function AgentPage({ resume, model }) {
         <>
           <div className="card">
             <p className="muted">
-              {res.mode} · {res.steps} bước · dừng: {res.stopped} · {res.usage.llm_calls} LLM calls · {res.usage.tokens}{" "}
+              {res.steps} bước · dừng: {res.stopped} · {res.usage.llm_calls} LLM calls · {res.usage.tokens}{" "}
               tokens · ${res.usage.cost_usd} · {res.usage.wall_s}s · xem {res.seen_jobs} job
             </p>
             <pre className="letter">{res.final}</pre>

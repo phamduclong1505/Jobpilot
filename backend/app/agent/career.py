@@ -1,9 +1,8 @@
 """Career agent: tim viec tren corpus (RAG), cham match, viet cover letter (reflection), nho so thich.
-Hai che do: ReAct (mode="react") va Plan-and-Execute (mode="plan") tren cung bo tool + ngan sach."""
+Vong lap ReAct tren bo tool + ngan sach."""
 from __future__ import annotations
 
 import json
-import os
 from datetime import datetime
 from typing import Literal
 
@@ -13,7 +12,6 @@ from .. import match as matcher
 from ..rag.retriever import RetrievalConfig, get_index
 from . import memory
 from .core import Budget, RunContext, Tool, run_react
-from .planner import run_plan_execute
 from .reflection import write_cover_letter
 
 SYSTEM = """You are JobPilot, a job-search agent working over an indexed corpus of job postings.
@@ -60,7 +58,6 @@ class RecallArgs(BaseModel):
 
 def build_tools(resume: str, state: dict) -> list[Tool]:
     index = get_index()
-    rerank = os.getenv("AGENT_RERANK", "none")
 
     def _job(job_id: str):
         j = index.jobs.get(job_id)
@@ -69,8 +66,7 @@ def build_tools(resume: str, state: dict) -> list[Tool]:
         return j
 
     def search_jobs(a: SearchArgs):
-        cfg = RetrievalConfig(k=a.k, rerank=rerank,
-                              filters={"remote": a.remote, "seniority": a.seniority, "location": a.location})
+        cfg = RetrievalConfig(k=a.k, filters={"remote": a.remote, "seniority": a.seniority, "location": a.location})
         hits = index.search(a.query, cfg)["hits"]
         for h in hits:
             state["seen"].add(h["job_id"])
@@ -131,7 +127,7 @@ def build_tools(resume: str, state: dict) -> list[Tool]:
     ]
 
 
-def run(resume: str, request: str, model: str, mode: str = "react", budget: Budget | None = None) -> dict:
+def run(resume: str, request: str, model: str, budget: Budget | None = None) -> dict:
     state: dict = {"seen": set(), "shortlist": [], "matches": {}, "letters": {}}
     ctx = RunContext(model=model, budget=budget or Budget())
     tools = build_tools(resume, state)
@@ -139,16 +135,13 @@ def run(resume: str, request: str, model: str, mode: str = "react", budget: Budg
         mem = memory.block(f"{request}\n{resume[:500]}")
         ctx.event("memory", recalled=mem)
         user = f"{mem}\n\nUSER REQUEST: {request or '(find suitable jobs)'}\n\nRESUME:\n{resume[:4000]}"
-        if mode == "plan":
-            res = run_plan_execute(ctx, SYSTEM, user, tools)
-        else:
-            res = run_react(ctx, SYSTEM, user, tools)
+        res = run_react(ctx, SYSTEM, user, tools)
     # episodic memory: tom tat lan chay de lan sau agent biet da lam gi
     if state["shortlist"]:
         picks = "; ".join(f"{p['title']} @ {p['company']}" for p in state["shortlist"][:5])
         memory.add(f"{datetime.utcnow():%Y-%m-%d}: request '{request[:120]}' -> shortlisted {picks}", "episode")
     return {
-        "final": res.final, "stopped": res.stopped, "mode": mode, "steps": ctx.steps,
+        "final": res.final, "stopped": res.stopped, "steps": ctx.steps,
         "shortlist": state["shortlist"], "matches": state["matches"], "letters": state["letters"],
         "seen_jobs": len(state["seen"]), "trace": ctx.trace,
         "usage": {**ctx.usage.summary(), "wall_s": round(ctx.trace[-1]["t"] if ctx.trace else 0, 2)},

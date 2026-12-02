@@ -1,4 +1,4 @@
-"""Embedding qua API OpenAI-compatible (mac dinh Gemini), cache trong DB theo hash(model|text).
+"""Embedding Gemini (gemini-embedding-001), cache trong DB theo hash(model|text).
 Khong co key / loi -> fallback hashing embedding offline (dung cho CI, chat luong ngu nghia thap)."""
 import hashlib
 import json
@@ -11,9 +11,9 @@ from sqlmodel import Session, select
 
 from ..db import EmbeddingCache, engine
 
-EMBED_BASE_URL = os.getenv("EMBED_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
-EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-001")
-EMBED_API_KEY_ENV = os.getenv("EMBED_API_KEY_ENV", "GEMINI_API_KEY")
+EMBED_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+EMBED_MODEL = "gemini-embedding-001"
+EMBED_API_KEY_ENV = "GEMINI_API_KEY"
 LOCAL = "local-hash"
 LOCAL_DIM = 512
 

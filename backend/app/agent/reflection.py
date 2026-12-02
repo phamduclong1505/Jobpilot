@@ -33,15 +33,12 @@ class Critique(BaseModel):
         return min(self.scores.model_dump().values()) >= threshold and not self.fabricated_claims
 
 
-def write_cover_letter(resume: str, jd: str, max_rounds: int = 2, threshold: int = 4,
-                       model: str | None = None, reflect: bool = True) -> dict:
-    writer = model or llm.default_model("write")
+def write_cover_letter(resume: str, jd: str, max_rounds: int = 2, threshold: int = 4) -> dict:
+    writer = llm.default_model("write")
     critic = llm.default_model("critic")
     src = f"RESUME:\n{resume}\n\nJOB:\n{jd}"
     draft, _ = llm.chat(writer, WRITER_SYSTEM, src, temperature=0.7)
     rounds = []
-    if not reflect:
-        return {"final": draft, "rounds": rounds, "passed": None}
     for r in range(max_rounds + 1):
         crit = llm.structured(critic, CRITIC_SYSTEM, f"{src}\n\nLETTER:\n{draft}", Critique)
         rounds.append({"round": r, "draft": draft, "critique": crit.model_dump()})

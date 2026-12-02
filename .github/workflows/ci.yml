@@ -14,9 +14,7 @@ jobs:
       - name: Unit tests (fake LLM, offline embeddings)
         run: pytest -q backend/tests
       - name: Retrieval regression gate (fixtures, offline)
-        run: >
-          python eval/run_retrieval.py --offline
-          --gate "hybrid:ndcg@10>=0.90" "hybrid:recall@10>=0.95" "bm25:mrr>=0.90"
+        run: python eval/run_retrieval.py --ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:

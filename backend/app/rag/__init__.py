@@ -1,1 +1,1 @@
-"""RAG tu viet: chunking -> BM25 + vector -> RRF -> rerank -> grounded answer."""
+"""RAG tu viet: chunking -> BM25 + vector -> RRF -> grounded answer."""

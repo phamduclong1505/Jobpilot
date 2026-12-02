@@ -52,7 +52,7 @@ class MemoryItem(SQLModel, table=True):
 
 class AgentRun(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    mode: str = "react"  # react|plan
+    mode: str = "react"  # giu cot cu, chi con ReAct
     request: str = ""
     final: str = ""
     stopped: str = ""  # done|max_steps|budget|error

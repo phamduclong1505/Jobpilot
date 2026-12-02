@@ -18,7 +18,6 @@ const post = (path, body) =>
   });
 
 export const api = {
-  models: () => request("/api/models"),
   stats: () => request("/api/index/stats"),
   ingest: (queries, per_query) => post("/api/index/ingest", { queries, per_query }),
 
@@ -27,10 +26,10 @@ export const api = {
     form.append("file", file);
     return request("/api/cv/extract-text", { method: "POST", body: form });
   },
-  parseCv: (resume, model) => post("/api/cv/parse", { resume, model }),
+  parseCv: (resume) => post("/api/cv/parse", { resume }),
 
   search: (query, config) => post("/api/search", { query, config }),
-  ask: (query, config, model) => post("/api/ask", { query, config, model }),
+  ask: (query, config) => post("/api/ask", { query, config }),
 
   match: (body) => post("/api/match", body),
   coverLetter: (body) => post("/api/cover-letter", body),

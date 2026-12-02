@@ -59,12 +59,6 @@ def health():
     return {"ok": True}
 
 
-@app.get("/api/models")
-def list_models():
-    return {"models": list(llm.MODELS),
-            "defaults": {t: llm.default_model(t) for t in ["parse", "match", "write", "agent", "answer"]}}
-
-
 # ---------- Index / corpus ----------
 @app.get("/api/index/stats")
 def index_stats():
@@ -98,12 +92,11 @@ async def extract_text(file: UploadFile = File(...)):
 
 class ParseReq(BaseModel):
     resume: str
-    model: str | None = None
 
 
 @app.post("/api/cv/parse")
 def parse_cv(req: ParseReq):
-    model = req.model or llm.default_model("parse")
+    model = llm.default_model("parse")
     (data, latency), usage = guarded(llm.chat_json, model, prompts.PARSE_SYSTEM, req.resume[:MAX_CHARS])
     return {"model": model, "latency": round(latency, 2), "result": data, "usage": usage}
 
@@ -127,13 +120,9 @@ def search(req: SearchReq):
     return {**res, "usage": usage}
 
 
-class AskReq(SearchReq):
-    model: str | None = None
-
-
 @app.post("/api/ask")
-def ask_api(req: AskReq):
-    res, usage = guarded(ask, req.query, _cfg(req.config, k=6), req.model)
+def ask_api(req: SearchReq):
+    res, usage = guarded(ask, req.query, _cfg(req.config, k=6))
     return {**res, "usage": usage}
 
 
@@ -142,8 +131,6 @@ class MatchReq(BaseModel):
     resume: str
     jd: str = ""
     job_id: str | None = None
-    model: str | None = None
-    reflect: bool = True
 
 
 def _jd(req: MatchReq) -> str:
@@ -159,14 +146,13 @@ def _jd(req: MatchReq) -> str:
 
 @app.post("/api/match")
 def match_api(req: MatchReq):
-    res, usage = guarded(matcher.match, req.resume[:MAX_CHARS], _jd(req), req.model)
+    res, usage = guarded(matcher.match, req.resume[:MAX_CHARS], _jd(req))
     return {"result": res, "usage": usage}
 
 
 @app.post("/api/cover-letter")
 def cover_letter_api(req: MatchReq):
-    res, usage = guarded(write_cover_letter, req.resume[:MAX_CHARS], _jd(req), model=req.model,
-                         reflect=req.reflect)
+    res, usage = guarded(write_cover_letter, req.resume[:MAX_CHARS], _jd(req))
     return {"result": res, "usage": usage}
 
 
@@ -174,19 +160,15 @@ def cover_letter_api(req: MatchReq):
 class AgentReq(BaseModel):
     resume: str
     request: str = ""
-    mode: str = Field("react", pattern="^(react|plan)$")
-    model: str | None = None
-    max_steps: int = Field(12, ge=1, le=30)
-    max_cost_usd: float = Field(0.05, gt=0, le=1)
 
 
 @app.post("/api/agent/run")
 def agent_run(req: AgentReq):
-    model = req.model or llm.default_model("agent")
-    budget = Budget(max_steps=req.max_steps, max_cost_usd=req.max_cost_usd)
-    out, _ = guarded(career.run, req.resume[:MAX_CHARS], req.request, model, req.mode, budget)
+    model = llm.default_model("agent")
+    budget = Budget(max_steps=12, max_cost_usd=0.05)
+    out, _ = guarded(career.run, req.resume[:MAX_CHARS], req.request, model, budget)
     with Session(engine) as s:
-        run = AgentRun(mode=req.mode, request=req.request, final=out["final"], stopped=out["stopped"],
+        run = AgentRun(request=req.request, final=out["final"], stopped=out["stopped"],
                        result=json.dumps({k: out[k] for k in ("shortlist", "matches", "letters")}, default=str),
                        trace=json.dumps(out["trace"], default=str), usage=json.dumps(out["usage"]))
         s.add(run)

@@ -1,4 +1,4 @@
-"""Eval agent: ty le hoan thanh task, so buoc, token, chi phi, thoi gian - so sanh ReAct vs Plan-and-Execute.
+"""Eval agent: ty le hoan thanh task, so buoc, token, chi phi, thoi gian.
 
 Moi task (fixtures/agent_tasks.jsonl) co check tat dinh tren ket qua co cau truc (khong can judge):
   shortlist_any:   shortlist phai chua it nhat 1 job trong danh sach
@@ -7,7 +7,7 @@ Moi task (fixtures/agent_tasks.jsonl) co check tat dinh tren ket qua co cau truc
   letter_for_any:  co cover letter cho 1 trong cac job nay
   max_shortlist:   so job toi da
 
-    python eval/run_agent.py --modes react plan --repeat 2
+    python eval/run_agent.py --repeat 2
 """
 import argparse
 import statistics
@@ -37,7 +37,6 @@ def check(task: dict, out: dict) -> dict:
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--tasks", default=str(FIXTURES / "agent_tasks.jsonl"))
-    p.add_argument("--modes", nargs="+", default=["react", "plan"])
     p.add_argument("--repeat", type=int, default=1, help="chay lap de do do on dinh")
     p.add_argument("--model", default=None)
     a = p.parse_args()
@@ -52,7 +51,7 @@ def main():
              "| Mode | Success | Checks passed | Avg steps | Avg tokens | Avg cost $ | Avg time s |",
              "|---|---|---|---|---|---|---|"]
     raw = {}
-    for mode in a.modes:
+    for mode in ["react"]:
         runs = []
         for t in tasks:
             resume = (FIXTURES / "resumes" / t["resume"]).read_text(encoding="utf-8")
@@ -60,7 +59,7 @@ def main():
                 for m in memory.all_items():  # moi lan chay doc lap, khong ro ri bo nho giua task
                     memory.delete(m.id)
                 try:
-                    out = career.run(resume, t["request"], model, mode, Budget(max_steps=14, max_cost_usd=0.1))
+                    out = career.run(resume, t["request"], model, Budget(max_steps=14, max_cost_usd=0.1))
                     checks = check(t, out)
                 except Exception as e:
                     out, checks = {"error": str(e), "steps": 0, "usage": {}}, {"error": False}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
-const DEFAULT_CFG = { mode: "hybrid", rerank: "none", rewrite: false, multi_query: false, hyde: false, k: 10 };
+const DEFAULT_CFG = { k: 10 };
 
 function Usage({ u }) {
   if (!u) return null;
@@ -57,27 +57,6 @@ function Config({ cfg, setCfg }) {
   const set = (k, v) => setCfg({ ...cfg, [k]: v });
   return (
     <div className="row cfg">
-      <label>
-        Retriever{" "}
-        <select value={cfg.mode} onChange={(e) => set("mode", e.target.value)}>
-          <option value="hybrid">hybrid (BM25 + vector, RRF)</option>
-          <option value="bm25">BM25</option>
-          <option value="vector">vector</option>
-        </select>
-      </label>
-      <label>
-        Rerank{" "}
-        <select value={cfg.rerank} onChange={(e) => set("rerank", e.target.value)}>
-          <option value="none">none</option>
-          <option value="cross-encoder">cross-encoder</option>
-          <option value="llm">LLM listwise</option>
-        </select>
-      </label>
-      {["rewrite", "multi_query", "hyde"].map((k) => (
-        <label key={k}>
-          <input type="checkbox" checked={cfg[k]} onChange={(e) => set(k, e.target.checked)} /> {k}
-        </label>
-      ))}
       <label>
         <input
           type="checkbox"
@@ -136,7 +115,7 @@ function renderAnswer(text, sources) {
   });
 }
 
-export default function SearchPage({ model, onMatch }) {
+export default function SearchPage({ onMatch }) {
   const [q, setQ] = useState("");
   const [cfg, setCfg] = useState(DEFAULT_CFG);
   const [res, setRes] = useState(null);
@@ -152,7 +131,7 @@ export default function SearchPage({ model, onMatch }) {
         setRes(await api.search(q, cfg));
         setAnswer(null);
       } else {
-        setAnswer(await api.ask(q, { ...cfg, k: 6 }, model));
+        setAnswer(await api.ask(q, { ...cfg, k: 6 }));
         setRes(null);
       }
     } catch (e) {
@@ -187,12 +166,12 @@ export default function SearchPage({ model, onMatch }) {
       {dbg && (
         <details className="card">
           <summary>
-            Pipeline: <code>{dbg.label}</code> ·{" "}
+            Pipeline: <code>hybrid (BM25 + vector, RRF)</code> ·{" "}
             {Object.entries(dbg.timings_ms || {})
               .map(([k, v]) => `${k} ${v}ms`)
               .join(" · ")}
           </summary>
-          <pre>{JSON.stringify({ queries: dbg.queries, filters: dbg.filters, hyde: dbg.hyde }, null, 2)}</pre>
+          <pre>{JSON.stringify({ filters: dbg.filters }, null, 2)}</pre>
         </details>
       )}
 

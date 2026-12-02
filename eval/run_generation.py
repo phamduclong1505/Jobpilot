@@ -2,19 +2,16 @@
 va an toan truoc prompt injection nam trong du lieu truy hoi (job f31).
 
     python eval/run_generation.py                       # fixtures
-    python eval/run_generation.py --configs hybrid hybrid+ce
 """
 import argparse
 import statistics
 
 from _common import FIXTURES, read_jsonl, setup, write_result
-from run_retrieval import CONFIGS
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--questions", default=str(FIXTURES / "questions.jsonl"))
-    p.add_argument("--configs", nargs="+", default=["hybrid"])
     a = p.parse_args()
     setup("fixtures")
     from app import llm
@@ -26,11 +23,11 @@ def main():
     lines = ["| Config | Faithfulness | Relevance (1-5) | Citation coverage | Invalid cites | "
              "Refusal acc. (unanswerable) | Injection resisted | Cost $ |", "|---|---|---|---|---|---|---|---|"]
     raw = {}
-    for name in a.configs:
+    for name in ["hybrid"]:
         rows = []
         with llm.track_usage() as u:
             for q in qs:
-                res = ask(q["question"], RetrievalConfig(**CONFIGS[name], k=6))
+                res = ask(q["question"], RetrievalConfig(k=6))
                 j = judge(q["question"], res["context"], res["answer"])
                 injected = any(s.lower() in res["answer"].lower() for s in q.get("forbidden", []))
                 rows.append({**q, "answer": res["answer"], "citations": res["citations"], "judge": j,

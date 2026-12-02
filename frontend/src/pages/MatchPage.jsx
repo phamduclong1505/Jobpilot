@@ -3,12 +3,11 @@ import { api } from "../api";
 
 const STATUS = { met: "✅ met", partial: "🟡 partial", missing: "❌ missing" };
 
-export default function MatchPage({ resume, model, job }) {
+export default function MatchPage({ resume, job }) {
   const [jd, setJd] = useState("");
   const [jobId, setJobId] = useState(null);
   const [match, setMatch] = useState(null);
   const [letter, setLetter] = useState(null);
-  const [reflect, setReflect] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
@@ -21,7 +20,7 @@ export default function MatchPage({ resume, model, job }) {
     }
   }, [job]);
 
-  const body = () => ({ resume, model, reflect, ...(jobId ? { job_id: jobId } : { jd }) });
+  const body = () => ({ resume, ...(jobId ? { job_id: jobId } : { jd }) });
 
   async function run(kind) {
     setBusy(kind);
@@ -59,10 +58,6 @@ export default function MatchPage({ resume, model, job }) {
         <button onClick={() => run("letter")} disabled={!ready || busy}>
           {busy === "letter" ? "Đang viết..." : "Viết cover letter"}
         </button>
-        <label>
-          <input type="checkbox" checked={reflect} onChange={(e) => setReflect(e.target.checked)} /> reflection
-          (critic + revise)
-        </label>
       </div>
       {error && <p className="error">{error}</p>}
 

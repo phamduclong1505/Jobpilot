@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 
-export default function CvPage({ resume, setResume, model }) {
+export default function CvPage({ resume, setResume }) {
   const [parsed, setParsed] = useState(null);
   const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -23,7 +23,7 @@ export default function CvPage({ resume, setResume, model }) {
     setLoading(true);
     setError("");
     try {
-      const res = await api.parseCv(resume, model);
+      const res = await api.parseCv(resume);
       setParsed(res.result);
       setMeta(res);
     } catch (err) {

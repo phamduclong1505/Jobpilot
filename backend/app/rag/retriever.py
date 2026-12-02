@@ -1,8 +1,7 @@
-"""Pipeline truy hoi tin tuyen dung, moi buoc bat/tat duoc qua RetrievalConfig (phuc vu ablation):
+"""Pipeline truy hoi tin tuyen dung (1 pipeline co dinh, tot nhat theo eval/results/retrieval.md):
 
-query --(rewrite / multi-query)--> [q1..qn] --+--> BM25 (chunk)   --+
-                       \\--(HyDE)--> doc gia -+--> vector (chunk) --+--> RRF --> loc metadata
-                                                                        --> gom chunk -> job --> rerank --> top-k
+query --+--> BM25 (chunk)   --+
+        +--> vector (chunk) --+--> RRF --> loc metadata --> gom chunk -> job --> top-k
 """
 from __future__ import annotations
 
@@ -10,38 +9,22 @@ import json
 import threading
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Literal
 
 import numpy as np
 from sqlmodel import Session, select
 
 from ..db import IS_POSTGRES, Chunk, Job, engine
-from . import query as qx
 from .bm25 import BM25
 from .embeddings import embed
 from .fusion import rrf
-from .rerank import rerank as rerank_fn
 from .vectorstore import NumpyStore, PgVectorStore
 
 
 @dataclass
 class RetrievalConfig:
-    mode: Literal["bm25", "vector", "hybrid"] = "hybrid"
-    rerank: Literal["none", "cross-encoder", "llm"] = "none"
-    rewrite: bool = False
-    multi_query: bool = False
-    hyde: bool = False
     k: int = 10
-    candidates: int = 30  # so job dua vao reranker
     chunk_k: int = 100  # so chunk moi retriever lay ra
     filters: dict = field(default_factory=dict)  # {remote, seniority: [...], location}
-
-    def label(self) -> str:
-        parts = [self.mode]
-        parts += [n for n in ("rewrite", "multi_query", "hyde") if getattr(self, n)]
-        if self.rerank != "none":
-            parts.append(f"rerank:{self.rerank}")
-        return "+".join(parts)
 
 
 class Index:
@@ -87,16 +70,11 @@ class Index:
         qv, _ = embed(texts, backend=self.backend)  # cung khong gian voi index
         return [[cid for cid, _ in self.store.search(v, k, allowed)] for v in qv]
 
-    def job_text(self, jid: str, chunk_ids: list[int]) -> str:
-        j = self.jobs[jid]
-        body = " ".join(self.by_id[c].text for c in chunk_ids[:3])
-        return f"{j.title} @ {j.company} ({j.location}). Tags: {', '.join(json.loads(j.tags))}. {body}"
-
     # ---------- pipeline ----------
     def search(self, query: str, cfg: RetrievalConfig | None = None) -> dict:
         cfg = cfg or RetrievalConfig()
         timings: dict[str, float] = {}
-        debug: dict = {"config": asdict(cfg), "label": cfg.label()}
+        debug: dict = {"config": asdict(cfg)}
         tick = time.time()
 
         def lap(name):
@@ -105,54 +83,26 @@ class Index:
             timings[name] = round((now - tick) * 1000, 1)
             tick = now
 
-        queries, filters = [query], dict(cfg.filters or {})
-        if cfg.rewrite or cfg.multi_query:
-            rw = qx.rewrite(query)
-            queries = [rw.query] if cfg.rewrite else [query]
-            if cfg.multi_query:
-                queries += rw.alternatives[:3] + ([query] if cfg.rewrite else [])
-            if cfg.rewrite:  # bo loc nguoi dung truyen vao duoc uu tien
-                for k, v in rw.filters.model_dump().items():
-                    if v not in (None, []) and filters.get(k) in (None, [], ""):
-                        filters[k] = v
-            lap("rewrite")
-        debug.update(queries=queries, filters=filters)
-
-        hyde_doc = None
-        if cfg.hyde and cfg.mode != "bm25":
-            hyde_doc = qx.hyde(query)
-            debug["hyde"] = hyde_doc
-            lap("hyde")
-
+        filters = dict(cfg.filters or {})
+        debug["filters"] = filters
         allowed = self.allowed_chunks(filters)
         k = max(1, cfg.chunk_k)
-        rankings: list[list[int]] = []
-        if cfg.mode in ("bm25", "hybrid"):
-            rankings += [self.bm25_rank(q, k, allowed) for q in queries]
-            lap("bm25")
-        if cfg.mode in ("vector", "hybrid"):
-            rankings += self.vector_rank(queries + ([hyde_doc] if hyde_doc else []), k, allowed)
-            lap("vector")
+        rankings = [self.bm25_rank(query, k, allowed)]
+        lap("bm25")
+        rankings += self.vector_rank([query], k, allowed)
+        lap("vector")
 
-        fused = rrf(rankings) if len(rankings) > 1 else [(c, 1.0 / (61 + r)) for r, c in enumerate(rankings[0] if rankings else [])]
         # gom chunk -> job: diem job = chunk tot nhat + 0.5 * chunk tot thu hai
         per_job: dict[str, list[tuple[int, float]]] = {}
-        for cid, sc in fused:
+        for cid, sc in rrf(rankings):
             per_job.setdefault(self.by_id[cid].job_id, []).append((cid, sc))
-        ranked = sorted(per_job.items(), key=lambda kv: -(kv[1][0][1] + 0.5 * (kv[1][1][1] if len(kv[1]) > 1 else 0)))
+        score = lambda v: v[0][1] + 0.5 * (v[1][1] if len(v) > 1 else 0)  # noqa: E731
+        cands = sorted(per_job.items(), key=lambda kv: -score(kv[1]))[: cfg.k]
+        scores = [score(v) for _, v in cands]
         lap("fuse")
 
-        cands = ranked[: max(cfg.k, cfg.candidates)]
-        scores = [v[0][1] + 0.5 * (v[1][1] if len(v) > 1 else 0) for _, v in cands]
-        if cfg.rerank != "none" and cands:
-            docs = [self.job_text(jid, [c for c, _ in v]) for jid, v in cands]
-            scores = rerank_fn(cfg.rerank, query, docs)
-            order = sorted(range(len(cands)), key=lambda i: -scores[i])
-            cands, scores = [cands[i] for i in order], [scores[i] for i in order]
-            lap("rerank")
-
         hits = []
-        for (jid, chs), sc in list(zip(cands, scores))[: cfg.k]:
+        for (jid, chs), sc in zip(cands, scores):
             j = self.jobs[jid]
             hits.append({
                 "job_id": jid, "title": j.title, "company": j.company, "location": j.location,
@@ -162,7 +112,6 @@ class Index:
                            for c, _ in chs[:3]],
             })
         debug["timings_ms"] = timings
-        debug["n_rankings"] = len(rankings)
         return {"hits": hits, "debug": debug}
 
 
