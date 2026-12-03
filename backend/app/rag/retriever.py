@@ -10,7 +10,6 @@ import threading
 import time
 from dataclasses import asdict, dataclass, field
 
-import numpy as np
 from sqlmodel import Session, select
 
 from ..db import IS_POSTGRES, Chunk, Job, engine
@@ -143,7 +142,3 @@ def invalidate():
     global _index
     with _lock:
         _index = None
-
-
-def cosine_matrix(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    return a @ b.T

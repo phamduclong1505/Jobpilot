@@ -101,32 +101,3 @@ def chunk_job(title: str, company: str, description: str, max_chars: int = 500,
     for i, c in enumerate(chunks):
         c.ord = i
     return chunks[:80]
-
-
-def chunk_plain(text: str, max_chars: int = 350, min_chars: int = 25) -> list[str]:
-    """Chunk don gian cho CV (khong co cau truc JD): moi bullet/cau du dai la 1 chunk."""
-    lines = [_BULLET.sub("", ln).strip() for ln in re.split(r"[\n\r]+|(?<=[.;])\s+", text)]
-    chunks, buf = [], ""
-    for ln in filter(None, lines):
-        if buf and len(buf) + len(ln) > max_chars:
-            chunks.append(buf)
-            buf = ""
-        buf = f"{buf} {ln}".strip()
-        if len(buf) >= 40:
-            chunks.append(buf)
-            buf = ""
-    if buf:
-        chunks.append(buf)
-    return [c for c in chunks if len(c) >= min_chars][:80] or [text[:max_chars]]
-
-
-def requirements_of(description: str) -> list[tuple[str, str]]:
-    """(section, yeu cau) cua JD; JD khong co heading -> moi dong (tru benefits/about) la yeu cau."""
-    lines = split_sections(description)
-    req = [(sec, ln) for sec, ln in lines if sec in ("requirements", "nice_to_have")]
-    if len(req) < 2:
-        req = [("requirements", ln) for sec, ln in lines if sec not in ("benefits", "about")]
-    out = []
-    for sec, ln in req:
-        out += [(sec, p) for p in _sentences(ln, 300) if len(p) >= 6]
-    return out[:25]

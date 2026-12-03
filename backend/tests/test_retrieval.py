@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 from app.rag.bm25 import BM25, tokenize
-from app.rag.chunking import chunk_job, requirements_of, split_sections
+from app.rag.chunking import chunk_job, split_sections
 from app.rag.fusion import rrf
 from app.rag.retriever import RetrievalConfig
 
@@ -35,7 +35,7 @@ def test_rrf_combines_rankings():
 def test_section_detection():
     secs = dict((ln, s) for s, ln in split_sections("Requirements\n- 3+ years Go\nBenefits:\n- Remote"))
     assert secs["3+ years Go"] == "requirements" and secs["Remote"] == "benefits"
-    assert requirements_of("What you'll need: Python and SQL\nWe offer\n- Free lunch")[0] == (
+    assert split_sections("What you'll need: Python and SQL\nWe offer\n- Free lunch")[0] == (
         "requirements", "Python and SQL")
 
 

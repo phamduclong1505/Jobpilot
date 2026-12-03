@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
-const STATUS = { met: "✅ met", partial: "🟡 partial", missing: "❌ missing" };
-
 export default function MatchPage({ resume, job }) {
   const [jd, setJd] = useState("");
   const [jobId, setJobId] = useState(null);
@@ -69,44 +67,13 @@ export default function MatchPage({ resume, job }) {
           <h3>
             {r.label} — {r.score}/100
           </h3>
-          <p className="muted">
-            met {r.coverage.met} · partial {r.coverage.partial} · missing {r.coverage.missing} (requirements ×1,
-            nice-to-have ×0.5)
-          </p>
           <p>{r.summary}</p>
+          <p>
+            <b>Khớp:</b> {r.matched_skills.join(", ") || "—"}
+          </p>
           <p>
             <b>Thiếu:</b> {r.missing_skills.join(", ") || "—"}
           </p>
-          <table>
-            <thead>
-              <tr>
-                <th>Yêu cầu</th>
-                <th>Kết luận</th>
-                <th>Bằng chứng trong CV</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.requirements.map((q) => (
-                <tr key={q.id}>
-                  <td>
-                    {q.section === "nice_to_have" && <span className="badge">nice</span>} {q.requirement}
-                  </td>
-                  <td>
-                    {STATUS[q.status]}
-                    {q.guard && <div className="error small">{q.guard}</div>}
-                    <div className="muted">{q.note}</div>
-                  </td>
-                  <td>
-                    {q.evidence.map((e) => (
-                      <div key={e.ref} className="muted">
-                        [{e.ref}] {e.text}
-                      </div>
-                    ))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       )}
 

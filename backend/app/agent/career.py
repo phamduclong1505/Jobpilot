@@ -84,7 +84,7 @@ def build_tools(resume: str, state: dict) -> list[Tool]:
         j = _job(a.job_id)
         m = matcher.match(resume, f"{j.title}\n{j.description}")
         state["matches"][j.id] = m
-        return {"job_id": j.id, "label": m["label"], "score": m["score"], "coverage": m["coverage"],
+        return {"job_id": j.id, "label": m["label"], "score": m["score"],
                 "missing_skills": m["missing_skills"][:8], "summary": m["summary"]}
 
     def cover_letter(a: JobIdArgs):

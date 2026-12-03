@@ -84,17 +84,22 @@ def test_citation_check():
     assert len(c["uncited_sentences"]) == 1
 
 
-def test_match_guard_downgrades_unsupported_met(fake_llm):
+def test_match_uses_finetune_prompt(fake_llm):
+    from app import prompts
     from app.match import match
-    verdict = ('{"requirements": [{"id": 1, "status": "met", "evidence": []},'
-               ' {"id": 2, "status": "met", "evidence": [1]}], "summary": "ok"}')
-    fake_llm([verdict])
-    res = match("Built APIs with Go and gRPC for 4 years.\nLed PostgreSQL migrations.",
-                "Requirements\n- 4+ years of Go experience\n- Kubernetes in production")
-    statuses = {r["id"]: (r["status"], r["guard"]) for r in res["requirements"]}
-    assert statuses[1][0] == "partial" and statuses[1][1]
-    assert statuses[2] == ("met", None)
-    assert res["score"] == 75
+    fake = fake_llm(['{"label": "Potential Fit", "score": 62, "matched_skills": ["Go"],'
+                     ' "missing_skills": ["Kubernetes"], "reason": "ok"}'])
+    res = match("Built APIs with Go for 4 years.", "Requirements\n- Go\n- Kubernetes")
+    assert fake.calls[0]["messages"][0]["content"] == prompts.MATCH_SYSTEM
+    assert res == {"label": "Potential Fit", "score": 62, "matched_skills": ["Go"],
+                   "missing_skills": ["Kubernetes"], "summary": "ok"}
+
+
+def test_match_sanitizes_bad_output(fake_llm):
+    from app.match import match
+    fake_llm(['{"label": "Great", "score": 150}'])
+    res = match("cv", "jd")
+    assert res["score"] == 100 and res["label"] == "Good Fit" and res["missing_skills"] == []
 
 
 def test_career_agent_end_to_end(fake_llm, fixture_index):

@@ -23,7 +23,7 @@ Trợ lý tìm việc chạy trên corpus tin tuyển dụng thật. Toàn bộ 
 | **Vector store** | Numpy brute-force (SQLite) / **pgvector + HNSW bằng SQL thuần** (Postgres) | [rag/vectorstore.py](backend/app/rag/vectorstore.py) |
 | **Hybrid search** | Reciprocal Rank Fusion, gom điểm chunk→job | [rag/fusion.py](backend/app/rag/fusion.py), [rag/retriever.py](backend/app/rag/retriever.py) |
 | **Grounded QA** | Trích dẫn `[J#]` bắt buộc, kiểm tra trích dẫn sai và câu không có trích dẫn, dữ liệu truy hồi coi là untrusted | [rag/answer.py](backend/app/rag/answer.py) |
-| **RAG ngược cho match CV** | Mỗi yêu cầu JD được đối chiếu với bằng chứng truy hồi từ CV (hybrid). LLM phán `met/partial/missing` và phải trích `[E#]`. Guard: kết luận `met` mà không có bằng chứng thì bị hạ xuống `partial`. Điểm tính tất định | [match.py](backend/app/match.py) |
+| **Match CV dùng prompt fine-tune** | Một lần gọi LLM với đúng prompt lúc fine-tune (`MATCH_SYSTEM` / `match_user`), nên model Qwen fine-tune dùng được trực tiếp. Trả về label, điểm 0–100, kỹ năng khớp/thiếu, lý do; kết quả sai định dạng được làm sạch | [match.py](backend/app/match.py) |
 | **Agent runtime** | Tool có schema Pydantic + validate, lỗi tool trả lại cho LLM tự sửa, budget (bước/token/$/timeout), loop guard, giới hạn số lần gọi mỗi tool, tổng kết an toàn khi hết budget | [agent/core.py](backend/app/agent/core.py) |
 | **Reflection** | Writer → critic (rubric có cấu trúc + danh sách claim bịa) → revise, dừng khi đạt ngưỡng | [agent/reflection.py](backend/app/agent/reflection.py) |
 | **Memory** | Bộ nhớ dài hạn truy hồi theo cosine (không nhồi cả bộ nhớ vào prompt), chống trùng, lưu episode sau mỗi lần chạy | [agent/memory.py](backend/app/agent/memory.py) |
