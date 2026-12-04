@@ -2,8 +2,10 @@
 Khong co key / loi -> fallback hashing embedding offline (dung cho CI, chat luong ngu nghia thap)."""
 import hashlib
 import json
+import logging
 import os
 import re
+import time
 
 import numpy as np
 from openai import OpenAI
@@ -16,6 +18,9 @@ EMBED_MODEL = "gemini-embedding-001"
 EMBED_API_KEY_ENV = "GEMINI_API_KEY"
 LOCAL = "local-hash"
 LOCAL_DIM = 512
+# Free tier Gemini: 100 text/phut -> gui tung dot, gap 429 thi cho roi thu lai
+EMBED_BATCH = int(os.getenv("EMBED_BATCH", "50"))
+log = logging.getLogger("uvicorn.error")
 
 
 def _normalize(m: np.ndarray) -> np.ndarray:
@@ -37,12 +42,18 @@ def _remote_embed(texts: list[str]) -> np.ndarray:
     key = os.getenv(EMBED_API_KEY_ENV, "")
     if not key:
         raise RuntimeError("no embedding key")
-    client = OpenAI(base_url=EMBED_BASE_URL, api_key=key, timeout=60, max_retries=3)
-    out = []
-    for i in range(0, len(texts), 64):
-        resp = client.embeddings.create(model=EMBED_MODEL, input=texts[i:i + 64])
-        out.extend(d.embedding for d in resp.data)
-    return _normalize(np.asarray(out, dtype=np.float32))
+    from openai import RateLimitError
+    client = OpenAI(base_url=EMBED_BASE_URL, api_key=key, timeout=60, max_retries=0)
+    for attempt in range(6):
+        try:
+            resp = client.embeddings.create(model=EMBED_MODEL, input=texts)
+            return _normalize(np.asarray([d.embedding for d in resp.data], dtype=np.float32))
+        except RateLimitError:
+            if attempt == 5:
+                raise
+            log.info("embedding rate-limited, waiting 61s (%d texts)", len(texts))
+            time.sleep(61)
+    raise RuntimeError("unreachable")
 
 
 def active_backend() -> str:
@@ -65,17 +76,19 @@ def embed(texts: list[str], backend: str | None = None) -> tuple[np.ndarray, str
                 cached.update({r.key: r.vector for r in
                                s.exec(select(EmbeddingCache).where(EmbeddingCache.key.in_(part)))})
             missing = list(dict.fromkeys(i for i, k in enumerate(keys) if k not in cached))
-            if missing:
-                uniq = list(dict.fromkeys(texts[i] for i in missing))
-                try:
-                    vecs = _remote_embed(uniq)
-                except Exception:
-                    continue
-                by_text = dict(zip(uniq, vecs))
-                for i in missing:
-                    if keys[i] not in cached:
-                        cached[keys[i]] = json.dumps([round(float(x), 6) for x in by_text[texts[i]]])
-                        s.merge(EmbeddingCache(key=keys[i], vector=cached[keys[i]]))
-                s.commit()
+            uniq = list(dict.fromkeys(texts[i] for i in missing))
+            try:
+                for b in range(0, len(uniq), EMBED_BATCH):  # commit tung dot: restart khong mat tien do
+                    part = uniq[b:b + EMBED_BATCH]
+                    for t, v in zip(part, _remote_embed(part)):
+                        k = hashlib.sha256(f"{be}|{t}".encode()).hexdigest()
+                        cached[k] = json.dumps([round(float(x), 6) for x in v])
+                        s.merge(EmbeddingCache(key=k, vector=cached[k]))
+                    s.commit()
+                    if len(uniq) > EMBED_BATCH:
+                        log.info("embedded %d/%d", min(b + EMBED_BATCH, len(uniq)), len(uniq))
+            except Exception as e:
+                log.warning("embedding backend %s failed, falling back: %s", be, str(e)[:300])
+                continue
         return np.asarray([json.loads(cached[k]) for k in keys], dtype=np.float32), be
     raise RuntimeError("no embedding backend available")

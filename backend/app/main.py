@@ -27,6 +27,9 @@ from .rag.retriever import RetrievalConfig, get_index  # noqa: E402
 @asynccontextmanager
 async def lifespan(_app):
     init_db()
+    import threading
+    from .rag.retriever import get_index
+    threading.Thread(target=get_index, daemon=True).start()  # dung index ngay luc khoi dong, khong doi request dau
     yield
 
 
