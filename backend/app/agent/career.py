@@ -6,7 +6,7 @@ import json
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .. import match as matcher
 from ..rag.retriever import RetrievalConfig, get_index
@@ -31,7 +31,12 @@ class SearchArgs(BaseModel):
     remote: bool | None = None
     seniority: list[Literal["intern", "junior", "mid", "senior", "lead"]] | None = None
     location: str | None = None
-    k: int = Field(8, ge=1, le=20)
+    k: int = Field(8, description="Number of jobs, 1-20")
+
+    @field_validator("k")
+    @classmethod
+    def _clamp_k(cls, v: int) -> int:  # khong de schema chan cung: provider (Groq) se tu choi ca luot goi
+        return max(1, min(20, v))
 
 
 class JobIdArgs(BaseModel):

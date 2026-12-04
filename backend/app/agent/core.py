@@ -129,7 +129,15 @@ def run_react(ctx: RunContext, system: str, user: str, tools: list[Tool],
             break
         ctx.steps += 1
         local_steps += 1
-        out = ctx.llm(messages, schemas)
+        try:
+            out = ctx.llm(messages, schemas)
+        except Exception as e:  # provider tu choi tool call sai schema -> bao lai de LLM tu sua
+            if "tool_use_failed" not in str(e):
+                raise
+            ctx.event("tool_rejected", error=str(e)[:400])
+            messages.append({"role": "user", "content": f"Your last tool call was rejected: {str(e)[:400]}. "
+                                                        "Fix the arguments to match the tool schema and try again."})
+            continue
         messages.append(_assistant_msg(out))
         if not out.tool_calls:
             return AgentResult(out.content, "done", messages)
