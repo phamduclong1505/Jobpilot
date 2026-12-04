@@ -37,6 +37,7 @@ app = FastAPI(title="JobPilot API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173").split(","),
+    allow_origin_regex=os.getenv("CORS_ORIGIN_REGEX") or None,  # vd preview URL cua Vercel
     allow_methods=["*"],
     allow_headers=["*"],
 )
