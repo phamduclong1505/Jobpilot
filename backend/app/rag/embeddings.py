@@ -44,12 +44,12 @@ def _remote_embed(texts: list[str]) -> np.ndarray:
         raise RuntimeError("no embedding key")
     from openai import RateLimitError
     client = OpenAI(base_url=EMBED_BASE_URL, api_key=key, timeout=60, max_retries=0)
-    for attempt in range(6):
+    for attempt in range(3):  # het quota theo ngay thi cho them cung vo ich
         try:
             resp = client.embeddings.create(model=EMBED_MODEL, input=texts)
             return _normalize(np.asarray([d.embedding for d in resp.data], dtype=np.float32))
         except RateLimitError:
-            if attempt == 5:
+            if attempt == 2:
                 raise
             log.info("embedding rate-limited, waiting 61s (%d texts)", len(texts))
             time.sleep(61)
