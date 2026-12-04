@@ -1,6 +1,8 @@
 """So sanh cac model tren data/test.jsonl cho tac vu MATCH.
 
-    python eval/run_eval.py --models jobpilot-ft groq-llama --limit 100
+    python eval/run_model_compare.py --models jobpilot-ft groq-llama --limit 100
+
+jobpilot-ft can llama-server dang chay (FT_BASE_URL, mac dinh http://localhost:8080/v1), xem serving/README.md.
 
 Metric: ti le JSON hop le, accuracy cua label, do tre trung binh.
 Ket qua in ra man hinh va ghi vao eval/results.md (dua bang nay vao README).
