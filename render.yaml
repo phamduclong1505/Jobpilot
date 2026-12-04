@@ -5,7 +5,7 @@ services:
     rootDir: backend
     dockerfilePath: ./Dockerfile
     plan: free
-    healthCheckPath: /api/index/stats
+    healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
         sync: false

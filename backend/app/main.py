@@ -41,6 +41,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}  # khong cham index: dung cho health check cua Render
+
 MAX_CHARS = 12000
 
 
