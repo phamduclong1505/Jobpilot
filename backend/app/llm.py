@@ -34,9 +34,9 @@ MODELS: dict[str, dict] = {
     },
     "gemini-flash": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
-        "model": "gemini-2.0-flash",
+        "model": "gemini-2.5-flash",  # 2.0-flash da bi Google ngung (404)
         "api_key_env": "GEMINI_API_KEY",
-        "price": (0.10, 0.40),
+        "price": (0.30, 2.50),
     },
 }
 

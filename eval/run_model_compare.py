@@ -20,6 +20,8 @@ load_dotenv(ROOT / "backend" / ".env")
 
 from app import llm  # noqa: E402
 
+sys.stdout.reconfigure(encoding="utf-8")  # terminal Windows (cp1252) khong in duoc tieng Viet
+
 
 def evaluate(model: str, rows: list[dict], sleep: float) -> dict:
     valid = correct = 0
