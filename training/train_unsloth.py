@@ -9,6 +9,7 @@ Tren Kaggle:
 
 Ket qua: adapter LoRA + file GGUF (q4_k_m) tren HF Hub, dung cho serving/.
 """
+import math
 import os
 
 from datasets import load_dataset
@@ -18,8 +19,41 @@ from unsloth.chat_templates import train_on_responses_only
 
 BASE_MODEL = "unsloth/Qwen2.5-1.5B-Instruct"
 DATA_PATH = "/kaggle/input/jobpilot-data/train.jsonl"
-HF_REPO = "your-hf-username/jobpilot-qwen2.5-1.5b"  # TODO: doi thanh repo cua ban
+HF_REPO = "phamduclong/jobpilot-qwen2.5-1.5b"  # TODO: doi thanh repo cua ban
 MAX_LEN = 4096
+
+if not os.path.exists(DATA_PATH):  # tu tim train.jsonl trong cac dataset da add
+    import glob
+
+    found = glob.glob("/kaggle/input/**/train.jsonl", recursive=True) + glob.glob(
+        "/content/**/train.jsonl", recursive=True
+    )
+    if not found:
+        raise FileNotFoundError("Khong thay train.jsonl - da Add Input dataset vao notebook chua?")
+    DATA_PATH = found[0]
+print("DATA_PATH =", DATA_PATH)
+
+
+def get_secret(name):
+    """Doc tu bien moi truong, neu khong co thi doc tu Kaggle Secrets."""
+    if os.environ.get(name):
+        return os.environ[name]
+    try:
+        from kaggle_secrets import UserSecretsClient
+
+        return UserSecretsClient().get_secret(name)
+    except Exception:
+        return None
+
+
+# Monitoring: co WANDB_API_KEY -> log len W&B (xem tren web), khong co -> TensorBoard
+# (trong notebook: %load_ext tensorboard  roi  %tensorboard --logdir outputs/runs)
+if get_secret("WANDB_API_KEY"):
+    os.environ["WANDB_API_KEY"] = get_secret("WANDB_API_KEY")
+    os.environ.setdefault("WANDB_PROJECT", "jobpilot-finetune")
+    REPORT_TO = "wandb"
+else:
+    REPORT_TO = "tensorboard"
 
 model, tokenizer = FastLanguageModel.from_pretrained(
     BASE_MODEL, max_seq_length=MAX_LEN, load_in_4bit=True
@@ -63,7 +97,8 @@ trainer = SFTTrainer(
         optim="adamw_8bit",
         seed=42,
         output_dir="outputs",
-        report_to="none",  # doi thanh "wandb" neu muon log len W&B
+        report_to=REPORT_TO,
+        run_name="qwen2.5-1.5b-qlora",
     ),
 )
 # Chi tinh loss tren cau tra loi cua assistant (template ChatML cua Qwen)
@@ -74,14 +109,13 @@ trainer = train_on_responses_only(
 )
 trainer.train()
 
-token = os.environ.get("HF_TOKEN")
-if token is None:
-    try:
-        from kaggle_secrets import UserSecretsClient
+# Validation cuoi cung: eval_loss + perplexity
+metrics = trainer.evaluate()
+metrics["eval_perplexity"] = math.exp(metrics["eval_loss"])
+trainer.log_metrics("eval", metrics)
+trainer.log({"final/eval_perplexity": metrics["eval_perplexity"]})
 
-        token = UserSecretsClient().get_secret("HF_TOKEN")
-    except Exception:
-        pass
+token = get_secret("HF_TOKEN")
 
 model.push_to_hub(HF_REPO + "-lora", token=token)
 tokenizer.push_to_hub(HF_REPO + "-lora", token=token)
