@@ -39,9 +39,6 @@ MODELS: dict[str, dict] = {
         "price": (0.30, 2.50),
     },
 }
-# Ten cu (truoc day tro toi llama-3.3-70b, sau doi sang gpt-oss-120b nhung giu ten): giu de
-# .env / bien moi truong tren Render cu van chay. Dung groq-gpt-oss cho cau hinh moi.
-MODELS["groq-llama"] = MODELS["groq-gpt-oss"]
 
 
 def default_model(task: str) -> str:
