@@ -1,7 +1,7 @@
 """So sanh cac model tren data/test.jsonl cho tac vu MATCH.
 
-    python eval/run_model_compare.py --models jobpilot-ft groq-llama --limit 50
-    python eval/run_model_compare.py --models jobpilot-ft groq-llama --limit 50 --report-only
+    python eval/run_model_compare.py --models jobpilot-ft groq-gpt-oss --limit 50
+    python eval/run_model_compare.py --models jobpilot-ft groq-gpt-oss --limit 50 --report-only
 
 Chay duoc qua nhieu ngay: du doan tung mau ghi ngay vao eval/results/model_compare.jsonl;
 lan chay sau bo qua mau da xong (loi goi model thi chay lai). Het quota (429 cho qua --max-wait)
@@ -164,7 +164,10 @@ def main():
 
     out = report(args.models, rows, done)
     print("\n" + out)
-    (ROOT / "eval" / "results.md").write_text(out + "\n", encoding="utf-8")
+    if "## Ma trận nhầm lẫn" in out:  # chua model nao xong -> giu nguyen bang cu
+        (ROOT / "eval" / "results.md").write_text(out + "\n", encoding="utf-8")
+    else:
+        print("(chua model nao xong du mau -> khong ghi de eval/results.md)")
 
 
 if __name__ == "__main__":

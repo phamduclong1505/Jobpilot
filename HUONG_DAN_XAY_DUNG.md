@@ -40,7 +40,7 @@ copy .env.example .env      # điền API key
 3. `init_db()` gọi `SQLModel.metadata.create_all`. `get_session()` là dependency cho FastAPI.
 
 ### Bước 2. `backend/app/llm.py`
-1. `MODELS`: registry ánh xạ tên (`groq-llama`, `gemini-flash`, `jobpilot-ft`) sang base_url, model id và giá. Groq và Gemini đều có endpoint tương thích OpenAI.
+1. `MODELS`: registry ánh xạ tên (`groq-gpt-oss`, `gemini-flash`, `jobpilot-ft`) sang base_url, model id và giá. Groq và Gemini đều có endpoint tương thích OpenAI.
 2. `default_model(task)` đọc biến `*_MODEL` trong `.env`. `_price()` cho phép ghi đè giá qua env.
 3. Theo dõi chi phí:
    - dataclass `Call` và `Usage`.
@@ -205,7 +205,7 @@ npm run dev       # http://localhost:5173
 1. `data/prepare_data.py`: sinh `train.jsonl` và `test.jsonl`, dùng model teacher để sinh nhãn.
    ```powershell
    pip install datasets
-   python data/prepare_data.py --n-train 2000 --n-test 300 --teacher groq-llama
+   python data/prepare_data.py --n-train 2000 --n-test 300 --teacher groq-gpt-oss
    ```
 2. `training/train_unsloth.py`: chạy QLoRA Qwen2.5-1.5B trên Kaggle hoặc Colab, sau đó đẩy file GGUF lên HF Hub.
 3. Thư mục `serving/`: `Dockerfile` và README cho `llama-server`, khai báo model `jobpilot-ft` qua `FT_BASE_URL`.

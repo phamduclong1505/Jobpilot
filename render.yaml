@@ -20,14 +20,14 @@ services:
       - key: FT_BASE_URL
         sync: false
       - key: PARSE_MODEL
-        value: groq-llama
+        value: groq-gpt-oss
       - key: MATCH_MODEL
-        value: groq-llama
+        value: groq-gpt-oss
       - key: WRITE_MODEL
-        value: groq-llama
+        value: groq-gpt-oss
       - key: CRITIC_MODEL
         value: gemini-flash
       - key: AGENT_MODEL
-        value: groq-llama
+        value: groq-gpt-oss
       - key: ANSWER_MODEL
-        value: groq-llama
+        value: groq-gpt-oss

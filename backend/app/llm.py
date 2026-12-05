@@ -26,7 +26,7 @@ MODELS: dict[str, dict] = {
         "api_key_env": None,
         "price": (0.0, 0.0),
     },
-    "groq-llama": {
+    "groq-gpt-oss": {
         "base_url": "https://api.groq.com/openai/v1",
         "model": "openai/gpt-oss-120b",
         "api_key_env": "GROQ_API_KEY",
@@ -39,10 +39,13 @@ MODELS: dict[str, dict] = {
         "price": (0.30, 2.50),
     },
 }
+# Ten cu (truoc day tro toi llama-3.3-70b, sau doi sang gpt-oss-120b nhung giu ten): giu de
+# .env / bien moi truong tren Render cu van chay. Dung groq-gpt-oss cho cau hinh moi.
+MODELS["groq-llama"] = MODELS["groq-gpt-oss"]
 
 
 def default_model(task: str) -> str:
-    return os.getenv(f"{task.upper()}_MODEL", "groq-llama")
+    return os.getenv(f"{task.upper()}_MODEL", "groq-gpt-oss")
 
 
 def _price(name: str) -> tuple[float, float]:

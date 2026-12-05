@@ -6,7 +6,7 @@ con lai (score, skills, reason), roi EP label = nhan goc de khong hoc sai.
 
 Chay tu thu muc goc:
     pip install datasets openai python-dotenv
-    python data/prepare_data.py --n-train 2000 --n-test 300 --teacher groq-llama
+    python data/prepare_data.py --n-train 2000 --n-test 300 --teacher groq-gpt-oss
 
 Output: data/train.jsonl, data/test.jsonl  (dinh dang chat "messages").
 Script chay tiep duoc neu bi ngat (bo qua cac dong da co).
