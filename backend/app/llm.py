@@ -30,7 +30,7 @@ MODELS: dict[str, dict] = {
         "base_url": "https://api.groq.com/openai/v1",
         "model": "openai/gpt-oss-120b",
         "api_key_env": "GROQ_API_KEY",
-        "price": (0.15, 0.75),
+        "price": (0.15, 0.60),
     },
     "gemini-flash": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
