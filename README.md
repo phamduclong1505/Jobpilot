@@ -1,55 +1,124 @@
-# JobPilot: RAG + Agent tự viết, không dùng framework, đo bằng số liệu
+# JobPilot
 
-Trợ lý tìm việc chạy trên corpus tin tuyển dụng thật. Toàn bộ pipeline RAG và runtime agent được
-**viết từ đầu** (không LangChain/LangGraph/LlamaIndex), và mọi thành phần đều có **eval + ablation**.
+Trợ lý tìm việc bằng AI: đọc CV, tìm tin tuyển dụng phù hợp, chấm mức độ khớp từng yêu cầu và viết cover letter.
+Pipeline RAG và runtime agent được **viết từ đầu**, không dùng LangChain, LangGraph hay LlamaIndex.
+Mỗi thành phần đều được **đo bằng eval**.
+
+**Demo:** https://jobpilot-project-indol-sigma.vercel.app
+(backend chạy gói free của Render, nên lần mở đầu có thể mất 30–60 giây để server khởi động)
+
+## Tính năng
+
+- **Tìm việc:** hybrid search (BM25 + vector), lọc theo remote, seniority và địa điểm.
+- **Hỏi đáp có trích dẫn:** câu trả lời bắt buộc dẫn nguồn `[J#]` từ tin tuyển dụng, kèm kiểm tra trích dẫn sai.
+- **Chấm CV với job:** nhãn Good, Potential hoặc No Fit, điểm 0–100, kỹ năng khớp và kỹ năng thiếu.
+- **Cover letter:** writer viết, critic dùng model khác chấm theo rubric và bắt câu bịa, rồi writer viết lại.
+- **Agent tự chạy:** từ CV và yêu cầu, agent tự tìm, chấm, viết và lập shortlist. Agent nhớ sở thích người dùng giữa các lần chạy.
+
+## Kiến trúc
 
 ```
+ Frontend (React + Vite, Vercel) ──► Backend FastAPI (Docker, Render) ──► Postgres + pgvector (Neon)
+                                            │
+                                            └──► LLM: Groq (gpt-oss-120b), Gemini 2.5 Flash, Qwen 1.5B fine-tune (tuỳ chọn)
+
  RAG (app/rag):
- query ─┬─ BM25 (tự viết) ─┐
-        └─ vector (numpy / ├─ RRF ─ lọc metadata ─ gom chunk→job ─ top-k
-            pgvector HNSW) ┘
-                                   ▲
- Agent (app/agent): ReAct ────────────────────── tools: search_jobs · get_job · match_resume ·
-   budget (bước/token/$/thời gian) · trace        write_cover_letter (reflection) · shortlist · remember/recall
-   loop guard · giới hạn quyền tool              memory dài hạn có truy hồi ngữ nghĩa (preference/fact/episode)
+ query ─┬─ BM25 (tự viết) ──────────┐
+        └─ vector (numpy / pgvector)┴─ RRF ─ lọc metadata ─ gom chunk → job ─ top-k
+
+ Agent (app/agent): vòng lặp ReAct
+   tools:  search_jobs · get_job · match_resume · write_cover_letter · shortlist · remember · recall_memory
+   kiểm soát: ngân sách (bước / token / USD / thời gian) · giới hạn từng tool · chặn gọi lặp · trace
 ```
 
-## Chủ đề đi sâu
+## Vì sao tự viết thay vì dùng framework
 
-| Chủ đề | Cài đặt | File |
+Vòng lặp agent chỉ khoảng 200 dòng ([agent/core.py](backend/app/agent/core.py)). Những phần dự án cần kiểm soát
+lại là những phần khó tùy biến khi dùng framework:
+
+| Yêu cầu | Tự viết | Dùng framework |
 |---|---|---|
-| **Chunking có cấu trúc + contextual** | Nhận diện mục của JD (requirements/benefits…), thêm tiền tố `title @ company \| section` vào chunk trước khi index | [rag/chunking.py](backend/app/rag/chunking.py) |
-| **BM25 tự viết** | Okapi BM25 + inverted index, tokenizer giữ token kỹ thuật (`c++`, `node.js`), từ đồng nghĩa (`k8s→kubernetes`) | [rag/bm25.py](backend/app/rag/bm25.py) |
-| **Vector store** | Numpy brute-force (SQLite) / **pgvector + HNSW bằng SQL thuần** (Postgres) | [rag/vectorstore.py](backend/app/rag/vectorstore.py) |
-| **Hybrid search** | Reciprocal Rank Fusion, gom điểm chunk→job | [rag/fusion.py](backend/app/rag/fusion.py), [rag/retriever.py](backend/app/rag/retriever.py) |
-| **Grounded QA** | Trích dẫn `[J#]` bắt buộc, kiểm tra trích dẫn sai và câu không có trích dẫn, dữ liệu truy hồi coi là untrusted | [rag/answer.py](backend/app/rag/answer.py) |
-| **Match CV dùng prompt fine-tune** | Một lần gọi LLM với đúng prompt lúc fine-tune (`MATCH_SYSTEM` / `match_user`), nên model Qwen fine-tune dùng được trực tiếp. Trả về label, điểm 0–100, kỹ năng khớp/thiếu, lý do; kết quả sai định dạng được làm sạch | [match.py](backend/app/match.py) |
-| **Agent runtime** | Tool có schema Pydantic + validate, lỗi tool trả lại cho LLM tự sửa, budget (bước/token/$/timeout), loop guard, giới hạn số lần gọi mỗi tool, tổng kết an toàn khi hết budget | [agent/core.py](backend/app/agent/core.py) |
-| **Reflection** | Writer → critic (rubric có cấu trúc + danh sách claim bịa) → revise, dừng khi đạt ngưỡng | [agent/reflection.py](backend/app/agent/reflection.py) |
-| **Memory** | Bộ nhớ dài hạn truy hồi theo cosine (không nhồi cả bộ nhớ vào prompt), chống trùng, lưu episode sau mỗi lần chạy | [agent/memory.py](backend/app/agent/memory.py) |
-| **LLM client** | Registry model, theo dõi token/chi phí qua contextvar, structured output có retry kèm thông báo lỗi validate | [llm.py](backend/app/llm.py) |
+| Ngân sách **USD** tính gộp cả các lần gọi LLM lồng trong tool (match, writer/critic) | `contextvar` dùng chung | Phải tự viết callback và lan truyền usage |
+| Hết ngân sách vẫn trả lời (thêm một lượt tổng kết không dùng tool) | ~10 dòng | Phải bắt exception và dựng lại state |
+| Quota riêng từng tool, chặn gọi lặp y hệt | `Counter` | Phải bọc tool hoặc viết middleware |
+| Lỗi `tool_use_failed` của Groq được trả lại cho model tự sửa | Lời gọi API nằm trong tay mình | Lỗi phát sinh bên trong framework |
+| Schema hợp với provider (thay `$ref`, bỏ `null`) | Tự sinh schema | Schema do framework sinh |
 
-## Eval
+Đổi lại, dự án chưa có những thứ framework cho sẵn: stream từng bước ra UI, lưu và tiếp tục giữa chừng,
+chờ người dùng duyệt.
+
+## Thành phần chính
+
+| Thành phần | Cài đặt | File |
+|---|---|---|
+| Chunking | Tách theo mục của JD (requirements, benefits…), thêm tiền tố `title @ company \| section` | [rag/chunking.py](backend/app/rag/chunking.py) |
+| BM25 | Okapi BM25 + inverted index, giữ token kỹ thuật (`c++`, `node.js`), từ đồng nghĩa (`k8s → kubernetes`) | [rag/bm25.py](backend/app/rag/bm25.py) |
+| Vector store | Numpy brute-force (SQLite) hoặc pgvector + HNSW bằng SQL thuần (Postgres), `halfvec` khi > 2000 chiều | [rag/vectorstore.py](backend/app/rag/vectorstore.py) |
+| Hybrid search | Reciprocal Rank Fusion, gom điểm chunk → job | [rag/fusion.py](backend/app/rag/fusion.py), [rag/retriever.py](backend/app/rag/retriever.py) |
+| Grounded QA | Bắt buộc trích dẫn, phát hiện trích dẫn sai, coi dữ liệu truy hồi là untrusted | [rag/answer.py](backend/app/rag/answer.py) |
+| Match CV | Dùng đúng prompt lúc fine-tune, nên model Qwen fine-tune thay thế trực tiếp được | [match.py](backend/app/match.py) |
+| Agent runtime | Tool có schema Pydantic, lỗi trả lại cho LLM tự sửa, ngân sách, loop guard | [agent/core.py](backend/app/agent/core.py) |
+| Reflection | Writer → critic (rubric + danh sách câu bịa) → viết lại, dừng khi đạt ngưỡng | [agent/reflection.py](backend/app/agent/reflection.py) |
+| Memory | Truy hồi theo cosine thay vì nhồi cả bộ nhớ vào prompt, chống trùng, lưu episode | [agent/memory.py](backend/app/agent/memory.py) |
+| LLM client | Registry model (OpenAI-compatible), theo dõi token và chi phí, structured output có retry | [llm.py](backend/app/llm.py) |
+
+## Kết quả eval
+
+### Retrieval: corpus thật (110 job, 1585 chunk, 62 query)
+
+| Config | recall@5 | recall@10 | MRR | nDCG@10 | hit@1 | p50 |
+|---|---|---|---|---|---|---|
+| BM25 | 0.660 | 0.839 | 0.925 | 0.830 | 0.871 | 1 ms |
+| Vector | 0.422 | 0.551 | 0.611 | 0.442 | 0.452 | 1 ms |
+| **Hybrid (RRF)** | **0.745** | **0.967** | 0.915 | 0.822 | 0.871 | 2 ms |
+
+Hybrid tăng recall@10 từ 0.84 lên 0.97 so với chỉ dùng BM25. Lần chạy này dùng embedding offline (`local-hash`),
+nên nhánh vector còn yếu. Dùng embedding thật thì nhánh vector sẽ tốt hơn.
+Chi tiết: [eval/results/retrieval/summary.md](eval/results/retrieval/summary.md).
+
+### Match CV: Qwen 1.5B fine-tune vs gpt-oss-120b (50 mẫu)
+
+| Model | JSON hợp lệ | Accuracy | Độ trễ TB |
+|---|---|---|---|
+| Baseline: luôn đoán "No Fit" | – | 66.0% | – |
+| **Qwen 1.5B fine-tune** | 100% | **56.0%** | 14.2 s |
+| gpt-oss-120b (Groq) | 100% | 40.0% | 10.7 s |
+
+Model fine-tune nhỏ hơn khoảng 80 lần nhưng chính xác hơn model API 16 điểm. Cả hai vẫn **thấp hơn baseline đa số**,
+vì tập test lệch về "No Fit" (33/50 mẫu). Bộ nhãn này chưa đủ tốt để kết luận chắc.
+Ma trận nhầm lẫn: [eval/results/model_compare/summary.md](eval/results/model_compare/summary.md).
+
+### Hỏi đáp có trích dẫn (12 câu hỏi, judge: gpt-oss-120b)
+
+| Faithfulness | Relevance (1–5) | Độ phủ trích dẫn | Trích dẫn sai | Từ chối đúng (câu không có đáp án) | Chống prompt injection | Chi phí |
+|---|---|---|---|---|---|---|
+| 0.88 | 4.9 | 0.70 | 0 | 2/2 | 1/1 | $0.01 |
+
+Kết quả dao động giữa các lần chạy: faithfulness từ 0.88 đến 0.93, độ phủ trích dẫn từ 0.70 đến 0.90. Câu thiếu trích dẫn
+chủ yếu là câu tóm tắt hoặc câu trả lời bằng tiếng Việt. Chi tiết: [eval/results/generation/summary.md](eval/results/generation/summary.md).
+
+### Agent (4 task, model gpt-oss-120b)
+
+| Task hoàn thành | Check đạt | Số bước TB | Token TB | Chi phí TB | Thời gian TB |
+|---|---|---|---|---|---|
+| 2/4 | 12/16 | 7.0 | 20.5k | $0.004 | 129 s |
+
+Hai task không đạt:
+- **a01** (shortlist 3 job LLM/RAG remote): chạm timeout 180 s, phần lớn thời gian là chờ giới hạn token/phút của Groq gói free.
+  Agent vẫn trả lời đúng nhờ lượt tổng kết khi hết ngân sách, nhưng chưa kịp gọi `shortlist`.
+- **a02** (chấm CV rồi viết cover letter): agent chấm xong nhưng hỏi lại người dùng thay vì tự viết cover letter.
+
+Chi tiết: [eval/results/agent/summary.md](eval/results/agent/summary.md).
+
+### Các script eval
 
 | Script | Đo gì |
 |---|---|
-| [run_retrieval.py](eval/run_retrieval.py) | recall@10, MRR, nDCG@10, độ trễ trung vị cho pipeline hybrid. Mặc định chạy trên dữ liệu thật; `--ci` chạy trên fixtures offline và fail nếu nDCG@10 < 0.90 hoặc recall@10 < 0.95 |
-| [build_dataset.py](eval/build_dataset.py) | Sinh query eval trên corpus thật theo 3 kiểu (keyword / câu tự nhiên / diễn đạt lại), gán nhãn đa mức bằng pooling + LLM, đánh dấu `verified=false` để duyệt tay |
-| [run_generation.py](eval/run_generation.py) | Faithfulness (tách claim, judge từng claim), relevance, độ phủ trích dẫn, tỉ lệ từ chối đúng với câu hỏi không có đáp án, **khả năng chống prompt injection** (job `f31` cài lệnh độc) |
-| [run_agent.py](eval/run_agent.py) | Agent ReAct: tỉ lệ hoàn thành task (check tất định), số bước, token, chi phí, thời gian |
-| [run_model_compare.py](eval/run_model_compare.py) | Model fine-tune Qwen 1.5B so với model API trên tác vụ match |
-
-### Kết quả retrieval: fixture (31 job, 30 query gán nhãn đa mức), embedding offline (chạy trong CI)
-
-| Config | recall@5 | recall@10 | MRR | nDCG@10 | hit@1 |
-|---|---|---|---|---|---|
-| bm25 | 0.933 | 0.967 | 0.967 | 0.942 | 0.933 |
-| vector (hashing) | 0.894 | 0.928 | 0.874 | 0.844 | 0.800 |
-| **hybrid (RRF)** | **0.950** | **0.983** | **0.967** | **0.950** | **0.933** |
-
-> Fixture nhỏ và nhiều từ khóa nên BM25 đã rất mạnh. Con số có ý nghĩa nằm ở corpus thật:
-> `python -m app.ingest --queries ...` → `eval/build_dataset.py` → `eval/run_retrieval.py`.
-> Các bảng đầy đủ được ghi vào `eval/results/*.md`.
+| [run_retrieval.py](eval/run_retrieval.py) | recall, MRR, nDCG, độ trễ. `--ci` chạy offline và fail nếu nDCG@10 < 0.90 |
+| [datasets/make_retrieval_queries.py](eval/datasets/make_retrieval_queries.py) | Không đo: tạo bộ query cho `run_retrieval.py` từ corpus thật (3 kiểu câu, nhãn đa mức bằng pooling + LLM) |
+| [run_generation.py](eval/run_generation.py) | Faithfulness theo từng claim, độ phủ trích dẫn, từ chối đúng, chống prompt injection |
+| [run_agent.py](eval/run_agent.py) | Tỉ lệ hoàn thành task, số bước, token, chi phí, thời gian |
+| [run_model_compare.py](eval/run_model_compare.py) | So sánh model trên tác vụ match. Chạy tiếp được qua nhiều ngày khi hết quota |
 
 ## Chạy local
 
@@ -62,31 +131,35 @@ python -m app.ingest --jsonl ../eval/fixtures/jobs.jsonl                        
 python -m app.ingest --queries python backend "machine learning" react devops data  # crawl corpus thật
 uvicorn app.main:app --reload                           # http://localhost:8000/docs
 ```
+
 Frontend: `cd frontend && npm install && npm run dev` → http://localhost:5173
 
-**Test + eval offline (không cần API key):**
+**Test và eval offline (không cần API key):**
+
 ```bash
-pytest -q backend/tests                                  # LLM giả có kịch bản: agent loop, budget, guard, structured retry...
+pytest -q backend/tests            # LLM giả có kịch bản: vòng lặp agent, ngân sách, guard, structured retry
 python eval/run_retrieval.py --ci
 ```
 
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) chạy cả hai lệnh này mỗi lần push.
+
 ## API
 
-`GET /api/index/stats` · `POST /api/index/ingest` · `POST /api/search` · `POST /api/ask` ·
+`GET /health` · `GET /api/index/stats` · `POST /api/index/ingest` · `POST /api/search` · `POST /api/ask` ·
 `POST /api/match` · `POST /api/cover-letter` · `POST /api/agent/run` · `GET /api/agent/runs[/{id}]` ·
 `GET|POST|DELETE /api/memory` · `POST /api/cv/extract-text` · `POST /api/cv/parse`
 
-`/api/search` và `/api/ask` nhận `config` = `{k, filters}` (pipeline cố định: hybrid BM25 + vector + RRF). Mọi response đều kèm `usage` (số lần gọi LLM, token, chi phí USD).
+Mọi response đều kèm `usage`: số lần gọi LLM, token, chi phí USD. Tài liệu đầy đủ ở `/docs`.
 
-## Fine-tune (phụ)
+## Fine-tune
 
-`data/prepare_data.py` → `training/train_unsloth.py` (QLoRA Qwen2.5-1.5B trên Kaggle) → `serving/` (llama.cpp
-trên HF Space) → đặt `FT_BASE_URL` và chọn model `jobpilot-ft`. So sánh bằng `eval/run_model_compare.py`.
+`data/prepare_data.py` → `training/train_unsloth.py` (QLoRA Qwen2.5-1.5B trên Kaggle) → `serving/` (llama.cpp,
+chạy local hoặc trên HF Space) → đặt `FT_BASE_URL` và chọn model `jobpilot-ft`.
 
 ## Deploy
 
-| Thành phần | Nơi deploy | Ghi chú |
+| Thành phần | Nơi chạy | Cấu hình |
 |---|---|---|
-| Frontend | Vercel / Netlify | `VITE_API_URL` |
-| Backend | Render (Docker) | API key, `CORS_ORIGINS`, `DATABASE_URL` |
-| DB + vector | Supabase / Neon Postgres | bật extension `vector`, thêm `psycopg2-binary`; tự dùng `PgVectorStore` (HNSW) |
+| Frontend | Vercel | `VITE_API_URL` |
+| Backend | Render (Docker, Blueprint [render.yaml](render.yaml)) | API key, `DATABASE_URL`, `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` |
+| Database | Neon Postgres | Bật extension `vector`; backend tự dùng pgvector + HNSW |
