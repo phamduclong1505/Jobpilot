@@ -3,7 +3,7 @@
     python eval/run_model_compare.py --models jobpilot-ft groq-gpt-oss --limit 50
     python eval/run_model_compare.py --models jobpilot-ft groq-gpt-oss --limit 50 --report-only
 
-Chay duoc qua nhieu ngay: du doan tung mau ghi ngay vao eval/results/model_compare.jsonl;
+Chay duoc qua nhieu ngay: du doan tung mau ghi ngay vao eval/results/model_compare/predictions.jsonl;
 lan chay sau bo qua mau da xong (loi goi model thi chay lai). Het quota (429 cho qua --max-wait)
 -> dung model do, chay lai lenh hom sau de tiep tuc. --fresh: xoa ket qua cu, chay tu dau.
 
@@ -12,7 +12,7 @@ jobpilot-ft can server OpenAI-compatible dang chay, dat FT_BASE_URL:
   (model trong Ollama phai ten jobpilot-ft, xem serving/README.md)
 
 Metric: ti le JSON hop le, accuracy label (kem baseline luon doan nhan pho bien nhat),
-do tre trung binh, ma tran nham lan + recall tung nhan -> eval/results.md (dua vao README).
+do tre trung binh, ma tran nham lan + recall tung nhan -> eval/results/model_compare/summary.md (dua vao README).
 """
 import argparse
 import json
@@ -59,7 +59,8 @@ def _chat_waiting_on_429(model: str, system: str, user: str, max_wait_s: float):
 
 LABELS = ["Good Fit", "Potential Fit", "No Fit"]
 OTHER = "(khac/loi)"  # JSON hong, label la
-PREDS = ROOT / "eval" / "results" / "model_compare.jsonl"
+RESULTS = ROOT / "eval" / "results" / "model_compare"
+PREDS = RESULTS / "predictions.jsonl"
 
 
 def load_preds() -> dict[tuple[str, int], dict]:
@@ -165,9 +166,9 @@ def main():
     out = report(args.models, rows, done)
     print("\n" + out)
     if "## Ma trận nhầm lẫn" in out:  # chua model nao xong -> giu nguyen bang cu
-        (ROOT / "eval" / "results.md").write_text(out + "\n", encoding="utf-8")
+        (RESULTS / "summary.md").write_text(out + "\n", encoding="utf-8")
     else:
-        print("(chua model nao xong du mau -> khong ghi de eval/results.md)")
+        print("(chua model nao xong du mau -> khong ghi de eval/results/model_compare/summary.md)")
 
 
 if __name__ == "__main__":

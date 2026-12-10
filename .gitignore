@@ -7,8 +7,8 @@ dist/
 data/*.jsonl
 outputs/
 eval/.cache/
-eval/results/*.json
+eval/results/**/*.json
 eval/data/*.jsonl
 .pytest_cache/
-eval/results/model_compare.jsonl
-eval/results/retrieval_ci.md
+eval/results/**/*.jsonl
+eval/results/retrieval/ci.md

@@ -1,3 +1,7 @@
+"""Sinh bo query co nhan cho eval retrieval tren corpus that (khong phai script do, khong ghi ket qua).
+
+    python eval/datasets/make_retrieval_queries.py   ->  eval/data/retrieval_synth.jsonl (doc boi run_retrieval.py)
+"""
 import argparse
 import json
 import os
@@ -5,7 +9,11 @@ import random
 import time
 from typing import Literal
 from pydantic import BaseModel, Field
-from _common import EVAL, setup
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # de import eval/lib khi chay tu thu muc con
+from lib.common import EVAL, setup  # noqa: E402
 
 class Queries(BaseModel):
     keyword: str = Field(description="3-6 keywords a job seeker would type")

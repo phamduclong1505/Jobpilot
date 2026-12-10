@@ -12,7 +12,7 @@ Moi task (fixtures/agent_tasks.jsonl) co check tat dinh tren ket qua co cau truc
 import argparse
 import statistics
 
-from _common import FIXTURES, read_jsonl, setup, write_result
+from lib.common import FIXTURES, read_jsonl, setup, write_result
 
 
 def check(task: dict, out: dict) -> dict:
@@ -62,8 +62,9 @@ def main():
                     out = career.run(resume, t["request"], model, Budget(max_steps=14, max_cost_usd=0.1))
                     checks = check(t, out)
                 except Exception as e:
-                    out, checks = {"error": str(e), "steps": 0, "usage": {}}, {"error": False}
+                    out, checks = {"error": f"{type(e).__name__}: {e}"[:1000], "steps": 0, "usage": {}}, {"error": False}
                 runs.append({"task": t["id"], "checks": checks, "success": all(checks.values()),
+                             "error": out.get("error"),
                              "steps": out["steps"], "usage": out["usage"], "final": out.get("final", "")[:500],
                              "shortlist": [s["job_id"] for s in out.get("shortlist", [])]})
                 print(f"[{mode}] {t['id']}: {'OK' if runs[-1]['success'] else 'FAIL'} {checks}")

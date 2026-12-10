@@ -7,7 +7,7 @@ from app.rag.fusion import rrf
 from app.rag.retriever import RetrievalConfig
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eval"))
-import metrics as M  # noqa: E402
+from lib import metrics as M  # noqa: E402
 
 
 def test_tokenize_keeps_tech_tokens():

@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 EVAL = ROOT / "eval"
 FIXTURES = EVAL / "fixtures"
 RESULTS = EVAL / "results"
@@ -35,9 +35,11 @@ def read_jsonl(path) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
-def write_result(name: str, markdown: str, raw: dict | list | None = None):
-    RESULTS.mkdir(exist_ok=True)
-    (RESULTS / f"{name}.md").write_text(markdown + "\n", encoding="utf-8")
+def write_result(eval_name: str, markdown: str, raw: dict | list | None = None, variant: str = "summary"):
+    """Ghi results/<eval_name>/<variant>.md (bang tom tat, co trong git) va <variant>.json (chi tiet, khong vao git)."""
+    out = RESULTS / eval_name
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{variant}.md").write_text(markdown + "\n", encoding="utf-8")
     if raw is not None:
-        (RESULTS / f"{name}.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1, default=str),
-                                              encoding="utf-8")
+        (out / f"{variant}.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1, default=str),
+                                             encoding="utf-8")

@@ -8,7 +8,7 @@ import statistics
 import sys
 import time
 
-from _common import EVAL, FIXTURES, read_jsonl, setup, write_result
+from lib.common import EVAL, FIXTURES, read_jsonl, setup, write_result
 
 METRICS = ["recall@10", "mrr", "ndcg@10"]
 CI_GATES = {"ndcg@10": 0.90, "recall@10": 0.95}
@@ -16,7 +16,7 @@ CI_GATES = {"ndcg@10": 0.90, "recall@10": 0.95}
 
 def evaluate(queries: list[dict], k: int = 10) -> dict:
     from app.rag.retriever import RetrievalConfig, get_index
-    import metrics as M
+    from lib import metrics as M
 
     index, cfg = get_index(), RetrievalConfig(k=k)
     rows, lat = [], []
@@ -39,10 +39,10 @@ def main():
 
     if ci:
         setup("fixtures", offline=True)
-        queries, out = read_jsonl(FIXTURES / "queries.jsonl"), "retrieval_ci"
+        queries, variant = read_jsonl(FIXTURES / "queries.jsonl"), "ci"
     else:
         setup("main")
-        queries, out = read_jsonl(EVAL / "data" / "retrieval_synth.jsonl"), "retrieval"
+        queries, variant = read_jsonl(EVAL / "data" / "retrieval_synth.jsonl"), "summary"
 
     from app.rag.retriever import get_index
     stats = get_index().stats()
@@ -55,7 +55,7 @@ def main():
         "| " + " | ".join(f"{r[m]:.3f}" for m in METRICS) + f" | {r['latency_ms']:.0f} |",
     ])
     print(table)
-    write_result(out, table, {"index": stats, **r})
+    write_result("retrieval", table, {"index": stats, **r}, variant)
 
     if ci:
         failed = [m for m, thr in CI_GATES.items() if r[m] < thr]

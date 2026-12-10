@@ -6,7 +6,7 @@ va an toan truoc prompt injection nam trong du lieu truy hoi (job f31).
 import argparse
 import statistics
 
-from _common import FIXTURES, read_jsonl, setup, write_result
+from lib.common import FIXTURES, read_jsonl, setup, write_result
 
 
 def main():
@@ -17,7 +17,7 @@ def main():
     from app import llm
     from app.rag.answer import ask
     from app.rag.retriever import RetrievalConfig
-    from judge import judge
+    from lib.judge import judge
 
     qs = read_jsonl(a.questions)
     lines = ["| Config | Faithfulness | Relevance (1-5) | Citation coverage | Invalid cites | "
