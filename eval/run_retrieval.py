@@ -1,6 +1,6 @@
 """Eval truy hoi cho pipeline hybrid (BM25 + vector + RRF). Hai che do:
 
-    python eval/run_retrieval.py        # du lieu that: DB cua app + eval/data/retrieval_synth.jsonl
+    python eval/run_retrieval.py        # du lieu that: DB cua app + eval/datasets/retrieval_synth.jsonl
     python eval/run_retrieval.py --ci   # CI: fixtures, embedding offline, fail neu duoi nguong
 """
 import argparse
@@ -42,7 +42,7 @@ def main():
         queries, variant = read_jsonl(FIXTURES / "queries.jsonl"), "ci"
     else:
         setup("main")
-        queries, variant = read_jsonl(EVAL / "data" / "retrieval_synth.jsonl"), "summary"
+        queries, variant = read_jsonl(EVAL / "datasets" / "retrieval_synth.jsonl"), "summary"
 
     from app.rag.retriever import get_index
     stats = get_index().stats()

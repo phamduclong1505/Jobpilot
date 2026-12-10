@@ -8,7 +8,7 @@ data/*.jsonl
 outputs/
 eval/.cache/
 eval/results/**/*.json
-eval/data/*.jsonl
+eval/datasets/*.jsonl
 .pytest_cache/
 eval/results/**/*.jsonl
 eval/results/retrieval/ci.md

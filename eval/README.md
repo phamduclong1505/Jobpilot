@@ -8,11 +8,11 @@ eval/
 ├── run_generation.py     Hỏi đáp RAG: faithfulness, relevance, trích dẫn, từ chối đúng, chống prompt injection
 ├── run_agent.py          Agent: tỉ lệ hoàn thành task, số bước, token, chi phí, thời gian
 ├── run_model_compare.py  So sánh model trên tác vụ match CV (chạy tiếp được khi hết quota)
-├── datasets/
-│   └── make_retrieval_queries.py  Sinh bộ query có nhãn từ corpus thật → data/ (tạo đề, không đo)
+├── datasets/             Tạo đề cho eval trên corpus thật (không đo)
+│   ├── make_retrieval_queries.py  Sinh bộ query có nhãn → retrieval_synth.jsonl
+│   └── retrieval_synth.jsonl      Dữ liệu sinh ra, đọc bởi run_retrieval.py (không vào git)
 ├── lib/                  Code dùng chung: common.py (path, env, DB fixture), metrics.py, judge.py (LLM-as-judge)
 ├── fixtures/             Dữ liệu nhỏ cố định: jobs, queries, questions, agent_tasks, resumes (có trong git)
-├── data/                 Dữ liệu sinh ra từ corpus thật (không đưa vào git)
 └── results/<eval>/       Mỗi eval một thư mục: summary.md có trong git, *.json và *.jsonl chi tiết thì không
 ```
 

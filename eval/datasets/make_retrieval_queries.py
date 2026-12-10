@@ -1,6 +1,6 @@
 """Sinh bo query co nhan cho eval retrieval tren corpus that (khong phai script do, khong ghi ket qua).
 
-    python eval/datasets/make_retrieval_queries.py   ->  eval/data/retrieval_synth.jsonl (doc boi run_retrieval.py)
+    python eval/datasets/make_retrieval_queries.py   ->  eval/datasets/retrieval_synth.jsonl (doc boi run_retrieval.py)
 """
 import argparse
 import json
@@ -51,7 +51,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--n", type=int, default=60)
     p.add_argument("--seed", type=int, default=7)
-    p.add_argument("--out", default=str(EVAL / "data" / "retrieval_synth.jsonl"))
+    p.add_argument("--out", default=str(EVAL / "datasets" / "retrieval_synth.jsonl"))
     a = p.parse_args()
     
     setup("main")
