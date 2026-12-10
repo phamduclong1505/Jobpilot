@@ -2,6 +2,10 @@
 
     python eval/run_model_compare.py --models jobpilot-ft groq-gpt-oss --limit 50
     python eval/run_model_compare.py --models jobpilot-ft groq-gpt-oss --limit 50 --report-only
+    python eval/run_model_compare.py --models jobpilot-ft groq-gpt-oss --per-label 20   # tap can bang
+
+--per-label N: lay N mau dau tien cua moi nhan (giu thu tu file) -> tap can bang, baseline da so ~33%.
+Mau duoc danh so theo vi tri trong test.jsonl nen du doan cu dung lai duoc giua --limit va --per-label.
 
 Chay duoc qua nhieu ngay: du doan tung mau ghi ngay vao eval/results/model_compare/predictions.jsonl;
 lan chay sau bo qua mau da xong (loi goi model thi chay lai). Het quota (429 cho qua --max-wait)
@@ -74,8 +78,8 @@ def load_preds() -> dict[tuple[str, int], dict]:
     return done
 
 
-def evaluate(model: str, rows: list[dict], done: dict, sleep: float, max_wait: float) -> None:
-    todo = [i for i, row in enumerate(rows)
+def evaluate(model: str, rows: dict[int, dict], done: dict, sleep: float, max_wait: float) -> None:
+    todo = [i for i, row in rows.items()
             if (model, i) not in done or done[(model, i)].get("error")
             or done[(model, i)]["gold"] != row["gold_label"]]  # test.jsonl doi -> chay lai
     print(f"[{model}] {len(rows) - len(todo)}/{len(rows)} da xong, con {len(todo)} mau", flush=True)
@@ -117,8 +121,8 @@ def confusion_table(model: str, preds: list[dict]) -> str:
     return "\n".join(out)
 
 
-def report(models: list[str], rows: list[dict], done: dict) -> str:
-    golds = [r["gold_label"] for r in rows]
+def report(models: list[str], rows: dict[int, dict], done: dict) -> str:
+    golds = [r["gold_label"] for r in rows.values()]
     major = max(set(golds), key=golds.count)
     lines = [
         "| Model | N | JSON hợp lệ | Accuracy label | Độ trễ TB (s) |",
@@ -127,7 +131,7 @@ def report(models: list[str], rows: list[dict], done: dict) -> str:
     ]
     confusions = []
     for m in models:
-        preds = [done[(m, i)] for i in range(len(rows)) if (m, i) in done and not done[(m, i)].get("error")]
+        preds = [done[(m, i)] for i in rows if (m, i) in done and not done[(m, i)].get("error")]
         if len(preds) < len(rows):
             lines.append(f"| {m} | {len(preds)}/{len(rows)} (chưa xong) | - | - | - |")
             continue
@@ -146,6 +150,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--models", nargs="+", required=True)
     p.add_argument("--limit", type=int, default=300)
+    p.add_argument("--per-label", type=int, default=0,
+                   help="lay N mau moi nhan (tap can bang); bo qua --limit")
     p.add_argument("--sleep", type=float, default=0.0)
     p.add_argument("--max-wait", type=float, default=900,
                    help="giay toi da cho 1 mau khi bi 429; qua muc -> dung model do (het quota ngay)")
@@ -154,7 +160,15 @@ def main():
     args = p.parse_args()
 
     with (ROOT / "data" / "test.jsonl").open(encoding="utf-8") as f:
-        rows = [json.loads(line) for line in f][: args.limit]
+        all_rows = [json.loads(line) for line in f]
+    if args.per_label:
+        rows, count = {}, {l: 0 for l in LABELS}
+        for i, r in enumerate(all_rows):
+            if count[r["gold_label"]] < args.per_label:
+                rows[i] = r
+                count[r["gold_label"]] += 1
+    else:
+        rows = dict(enumerate(all_rows[: args.limit]))
     if args.fresh:
         PREDS.unlink(missing_ok=True)
     PREDS.parent.mkdir(parents=True, exist_ok=True)

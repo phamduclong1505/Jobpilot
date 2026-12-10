@@ -76,16 +76,18 @@ Hybrid tăng recall@10 từ 0.84 lên 0.97 so với chỉ dùng BM25. Lần ch�
 nên nhánh vector còn yếu. Dùng embedding thật thì nhánh vector sẽ tốt hơn.
 Chi tiết: [eval/results/retrieval/summary.md](eval/results/retrieval/summary.md).
 
-### Match CV: Qwen 1.5B fine-tune vs gpt-oss-120b (50 mẫu)
+### Match CV: Qwen 1.5B fine-tune vs gpt-oss-120b (60 mẫu cân bằng, 20 mẫu/nhãn)
 
 | Model | JSON hợp lệ | Accuracy | Độ trễ TB |
 |---|---|---|---|
-| Baseline: luôn đoán "No Fit" | – | 66.0% | – |
-| **Qwen 1.5B fine-tune** | 100% | **56.0%** | 14.2 s |
-| gpt-oss-120b (Groq) | 100% | 40.0% | 10.7 s |
+| Baseline: luôn đoán 1 nhãn | – | 33.3% | – |
+| **Qwen 1.5B fine-tune** | 100% | **33.3%** | 13.3 s |
+| gpt-oss-120b (Groq) | 100% | 30.0% | 10.4 s |
 
-Model fine-tune nhỏ hơn khoảng 80 lần nhưng chính xác hơn model API 16 điểm. Cả hai vẫn **thấp hơn baseline đa số**,
-vì tập test lệch về "No Fit" (33/50 mẫu). Bộ nhãn này chưa đủ tốt để kết luận chắc.
+Tập test gốc lệch về "No Fit" (154/300), nên bản 50 mẫu trước đó (66% "No Fit") làm accuracy trông cao hơn thực tế.
+Trên tập cân bằng, cả hai model chỉ ngang mức đoán ngẫu nhiên: model fine-tune nghiêng về "No Fit",
+gpt-oss gần như không bao giờ đoán "Good Fit" (recall 5%). Nghĩa là nhãn hiện tại chưa đủ nhất quán để học
+hoặc chấm, cần làm lại bộ nhãn trước khi so sánh tiếp.
 Ma trận nhầm lẫn: [eval/results/model_compare/summary.md](eval/results/model_compare/summary.md).
 
 ### Hỏi đáp có trích dẫn (12 câu hỏi, judge: gpt-oss-120b)
@@ -118,7 +120,7 @@ Chi tiết: [eval/results/agent/summary.md](eval/results/agent/summary.md).
 | [datasets/make_retrieval_queries.py](eval/datasets/make_retrieval_queries.py) | Không đo: tạo bộ query cho `run_retrieval.py` từ corpus thật (3 kiểu câu, nhãn đa mức bằng pooling + LLM) |
 | [run_generation.py](eval/run_generation.py) | Faithfulness theo từng claim, độ phủ trích dẫn, từ chối đúng, chống prompt injection |
 | [run_agent.py](eval/run_agent.py) | Tỉ lệ hoàn thành task, số bước, token, chi phí, thời gian |
-| [run_model_compare.py](eval/run_model_compare.py) | So sánh model trên tác vụ match. Chạy tiếp được qua nhiều ngày khi hết quota |
+| [run_model_compare.py](eval/run_model_compare.py) | So sánh model trên tác vụ match (`--per-label N` để lấy tập cân bằng). Chạy tiếp được qua nhiều ngày khi hết quota |
 
 ## Chạy local
 
