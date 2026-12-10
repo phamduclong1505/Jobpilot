@@ -125,7 +125,8 @@ def _client(name: str) -> tuple[OpenAI, str]:
         raise ValueError(f"Unknown model '{name}'. Available: {list(MODELS)}")
     cfg = MODELS[name]
     key = os.getenv(cfg["api_key_env"], "") if cfg["api_key_env"] else ""
-    return OpenAI(base_url=cfg["base_url"], api_key=key or "none", timeout=120, max_retries=2), cfg["model"]
+    retries = int(os.getenv("LLM_MAX_RETRIES", "2"))  # eval: tang len khi bi gioi han token/phut (Groq free)
+    return OpenAI(base_url=cfg["base_url"], api_key=key or "none", timeout=120, max_retries=retries), cfg["model"]
 
 
 def complete(name: str, messages: list[dict], tools: list[dict] | None = None,
