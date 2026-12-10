@@ -11,3 +11,4 @@ eval/results/*.json
 eval/data/*.jsonl
 .pytest_cache/
 eval/results/model_compare.jsonl
+eval/results/retrieval_ci.md
