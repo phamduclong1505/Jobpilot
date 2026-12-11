@@ -7,7 +7,7 @@ eval/
 ├── run_retrieval.py      Retrieval: recall@k, MRR, nDCG, độ trễ. --ci: chạy offline trên fixtures, fail nếu dưới ngưỡng
 ├── run_generation.py     Hỏi đáp RAG: faithfulness, relevance, trích dẫn, từ chối đúng, chống prompt injection
 ├── run_agent.py          Agent: tỉ lệ hoàn thành task, số bước, token, chi phí, thời gian
-├── run_model_compare.py  So sánh model trên tác vụ match CV (chạy tiếp được khi hết quota)
+├── run_model_compare.py  Nhãn match: classifier ML vs LLM trên cùng tập test (chạy tiếp được khi hết quota)
 ├── datasets/             Tạo đề cho eval trên corpus thật (không đo)
 │   ├── make_retrieval_queries.py  Sinh bộ query có nhãn → retrieval_synth.jsonl
 │   └── retrieval_synth.jsonl      Dữ liệu sinh ra, đọc bởi run_retrieval.py (không vào git)
@@ -21,6 +21,6 @@ eval/
 | `run_retrieval.py` | `results/retrieval/summary.md` (`--ci` → `results/retrieval/ci.md`, không vào git) |
 | `run_generation.py` | `results/generation/summary.md` |
 | `run_agent.py` | `results/agent/summary.md` |
-| `run_model_compare.py --models jobpilot-ft groq-gpt-oss --limit 50` | `results/model_compare/summary.md` (dự đoán từng mẫu: `predictions.jsonl`) |
+| `run_model_compare.py --models groq-gpt-oss --per-label 20` | `results/model_compare/summary.md` (dự đoán từng mẫu: `predictions.jsonl`) |
 
 Groq gói free giới hạn token mỗi phút. Khi gặp lỗi 429, đặt `LLM_MAX_RETRIES=10` để client chờ và thử lại.

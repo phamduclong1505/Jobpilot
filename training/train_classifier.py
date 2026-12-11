@@ -7,7 +7,7 @@ Du lieu: data/ml/ (tao bang data/prepare_ml_data.py truoc).
     python training/train_classifier.py
 
 Train tren data/ml/train.jsonl, do tren data/ml/test.jsonl 
--> eval/results/classifier/summary.md. Sau do train lai tren train + test (ca 8000 mau)
+-> training/results/classifier.md. Sau do train lai tren train + test (ca 8000 mau)
 -> backend/app/models/match_clf.npz. Con so trong summary.md van la so do trung thuc tren test.
 
 Bien doi van ban (tokens, TF-IDF, features) dung chung voi backend/app/match_clf.py.
@@ -25,7 +25,7 @@ from app.match_clf import LABELS, MODEL_PATH, TfidfVectors, features, softmax_pr
 
 DATA = ROOT / "data" / "ml"
 
-RESULTS = ROOT / "eval" / "results" / "classifier"
+RESULTS = ROOT / "training" / "results"
 VOCAB = 5000
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -106,7 +106,7 @@ def main():
              report_line("Đoán ngẫu nhiên", yte, np.random.default_rng(0).integers(0, 3, len(yte)))]
     out = "\n".join(lines)
     RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / "summary.md").write_text(out + "\n", encoding="utf-8")
+    (RESULTS / "classifier.md").write_text(out + "\n", encoding="utf-8")
     print(out)
 
     # Model cho app: cung cau hinh vua do, hoc tren toan bo 8000 mau.
