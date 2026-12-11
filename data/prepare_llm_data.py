@@ -1,18 +1,19 @@
-"""Tao dataset fine-tune cho tac vu MATCH tu dataset cong khai tren Hugging Face.
+"""Tao du lieu fine-tune LLM GIAI THICH cho tac vu MATCH (dataset va cach chia: data/splits.py).
 
-Dataset: cnamuangtoun/resume-job-description-fit (cot resume_text, job_description_text, label).
-Dataset chi co nhan (Good/Potential/No Fit), nen ta dung model "teacher" (API) sinh phan
-con lai (score, skills, reason), roi EP label = nhan goc de khong hoc sai.
+Match chay 2 buoc: classifier (ML) quyet dinh nhan, LLM fine-tune chi GIAI THICH nhan do.
+Vi vay train.jsonl dung prompts.EXPLAIN_SYSTEM: input = CV + JD + nhan goc cua dataset,
+output = matched_skills, missing_skills, reason do model "teacher" (API) viet.
+test.jsonl van dung prompts.MATCH_SYSTEM (chi nhan) de cham phan loai (eval/run_model_compare.py).
 
 Chay tu thu muc goc:
     pip install datasets openai python-dotenv
-    python data/prepare_data.py --n-train 1500 --n-test 300 --teacher groq-gpt-oss --fresh
+    python data/prepare_llm_data.py --n-train 600 --n-test 300 --teacher groq-gpt-oss --fresh
 
 Output: data/train.jsonl, data/test.jsonl  (dinh dang chat "messages").
 
 - Train CAN BANG: n_train/3 mau moi nhan.
 - Train va test tach theo CV: khong CV nao xuat hien o ca hai tap.
-- Mau train chi duoc ghi khi teacher tra ve du JSON (score, skills, reason). Gap 429 thi cho
+- Mau train chi duoc ghi khi teacher tra ve du JSON (matched/missing skills, reason). Gap 429 thi cho
   roi thu lai; het quota (cho qua --max-wait) -> dung, chay lai lenh (khong --fresh) hom sau
   de tiep tuc. Mau teacher loi kieu khac (JSON hong...) bi bo qua, lay mau du phong cung nhan.
 """
@@ -32,38 +33,26 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 load_dotenv(ROOT / "backend" / ".env")
 
-from datasets import load_dataset  # noqa: E402
-
 from app import llm, prompts  # noqa: E402
+from splits import LABELS, load_rows, norm_label, split_by_resume_n  # noqa: E402
 
 MAX_CHARS = 4000  # cat ngan de vua context cua model nho
-LABELS = ["Good Fit", "Potential Fit", "No Fit"]
-TEACHER_KEYS = {"score", "matched_skills", "missing_skills", "reason"}
+TEACHER_KEYS = {"matched_skills", "missing_skills", "reason"}
 
 
 class QuotaExhausted(Exception):
     pass
 
 
-def norm_label(raw: str) -> str:
-    raw = raw.lower()
-    if "no" in raw:
-        return "No Fit"
-    if "potential" in raw:
-        return "Potential Fit"
-    return "Good Fit"
-
-
 def row_key(row) -> str:
     return hashlib.sha1((row["resume_text"] + "\x00" + row["job_description_text"]).encode()).hexdigest()[:16]
 
 
-def teacher_target(teacher: str, user: str, label: str, max_wait: float) -> dict:
-    hint = f"\n\nThe correct label is \"{label}\". Make score, skills and reason consistent with it."
+def teacher_target(teacher: str, user: str, max_wait: float) -> dict:
     waited = 0.0
     while True:
         try:
-            data, _ = llm.chat_json(teacher, prompts.MATCH_SYSTEM, user + hint)
+            data, _ = llm.chat_json(teacher, prompts.EXPLAIN_SYSTEM, user)
             break
         except Exception as e:
             msg = str(e)
@@ -78,35 +67,31 @@ def teacher_target(teacher: str, user: str, label: str, max_wait: float) -> dict
             waited += wait
     if not isinstance(data, dict) or not TEACHER_KEYS <= data.keys():
         raise ValueError(f"teacher thieu truong: {sorted(data) if isinstance(data, dict) else type(data)}")
-    data["label"] = label
-    return data
+    return {k: data[k] for k in ("matched_skills", "missing_skills", "reason")}
 
 
-def record(row, target: dict) -> dict:
+def explain_prompt(row) -> str:
+    return prompts.explain_user(row["resume_text"][:MAX_CHARS], row["job_description_text"][:MAX_CHARS],
+                                norm_label(row["label"]))
+
+
+def record(row, target: dict, explain: bool) -> dict:
+    """explain=True: mau train cho LLM giai thich; False: mau test cham nhan (MATCH_SYSTEM)."""
     label = norm_label(row["label"])
-    user = prompts.match_user(row["resume_text"][:MAX_CHARS], row["job_description_text"][:MAX_CHARS])
+    if explain:
+        system, user = prompts.EXPLAIN_SYSTEM, explain_prompt(row)
+    else:
+        system = prompts.MATCH_SYSTEM
+        user = prompts.match_user(row["resume_text"][:MAX_CHARS], row["job_description_text"][:MAX_CHARS])
     return {
         "messages": [
-            {"role": "system", "content": prompts.MATCH_SYSTEM},
+            {"role": "system", "content": system},
             {"role": "user", "content": user},
             {"role": "assistant", "content": json.dumps(target, ensure_ascii=False)},
         ],
         "gold_label": label,
         "key": row_key(row),
     }
-
-
-def split_by_resume(rows: list, n_test: int) -> tuple[list, list]:
-    """Gom theo CV, lay CV cho test den khi du n_test mau; phan con lai la train."""
-    groups = defaultdict(list)
-    for r in rows:
-        groups[r["resume_text"]].append(r)
-    resumes = list(groups)
-    random.shuffle(resumes)
-    test, train = [], []
-    for res in resumes:
-        (test if len(test) < n_test else train).extend(groups[res])
-    return train, test[:n_test]
 
 
 def build_train(pool: list, path: Path, n_train: int, teacher: str | None, sleep: float, max_wait: float):
@@ -134,9 +119,8 @@ def build_train(pool: list, path: Path, n_train: int, teacher: str | None, sleep
                 if row_key(row) in done_keys:
                     continue
                 if teacher:
-                    user = prompts.match_user(row["resume_text"][:MAX_CHARS], row["job_description_text"][:MAX_CHARS])
                     try:
-                        target = teacher_target(teacher, user, label, max_wait)
+                        target = teacher_target(teacher, explain_prompt(row), max_wait)
                     except QuotaExhausted as e:
                         print(f"Het quota teacher ({e}). Chay lai lenh (khong --fresh) de tiep tuc.")
                         return False
@@ -146,8 +130,8 @@ def build_train(pool: list, path: Path, n_train: int, teacher: str | None, sleep
                         continue
                     time.sleep(sleep)  # ton trong rate limit cua goi free
                 else:
-                    target = {"label": label}
-                f.write(json.dumps(record(row, target), ensure_ascii=False) + "\n")
+                    target = {"matched_skills": [], "missing_skills": [], "reason": ""}
+                f.write(json.dumps(record(row, target, explain=True), ensure_ascii=False) + "\n")
                 f.flush()
                 have[label] += 1
                 done_keys.add(row_key(row))
@@ -157,7 +141,7 @@ def build_train(pool: list, path: Path, n_train: int, teacher: str | None, sleep
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--n-train", type=int, default=1500, help="tong so mau train, chia deu 3 nhan")
+    p.add_argument("--n-train", type=int, default=600, help="tong so mau train, chia deu 3 nhan")
     p.add_argument("--n-test", type=int, default=300)
     p.add_argument("--teacher", default=None, help="ten model trong backend/app/llm.py, bo trong = chi dung nhan")
     p.add_argument("--sleep", type=float, default=2.0)
@@ -166,10 +150,9 @@ def main():
     p.add_argument("--fresh", action="store_true", help="xoa train/test cu, tao lai tu dau")
     args = p.parse_args()
 
-    ds = load_dataset("cnamuangtoun/resume-job-description-fit")
-    rows = [r for split in ds.values() for r in split]  # gop het roi tu chia theo CV
+    rows = load_rows()
     random.seed(42)
-    train_pool, test = split_by_resume(rows, args.n_test)
+    train_pool, test = split_by_resume_n(rows, args.n_test)
     random.shuffle(train_pool)
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -181,11 +164,13 @@ def main():
         first = train_path.open(encoding="utf-8").readline()
         if first.strip() and "key" not in json.loads(first):
             sys.exit("train.jsonl la dinh dang cu (khong co 'key'): chay voi --fresh.")
+        if first.strip() and json.loads(first)["messages"][0]["content"] != prompts.EXPLAIN_SYSTEM:
+            sys.exit("train.jsonl dung prompt cu (khong phai EXPLAIN_SYSTEM): chay voi --fresh.")
 
     # Test KHONG can teacher: chi can nhan goc de cham accuracy. Ghi lai moi lan (re, tat dinh).
     with test_path.open("w", encoding="utf-8") as f:
         for r in test:
-            f.write(json.dumps(record(r, {"label": norm_label(r["label"])}), ensure_ascii=False) + "\n")
+            f.write(json.dumps(record(r, {"label": norm_label(r["label"])}, explain=False), ensure_ascii=False) + "\n")
 
     if build_train(train_pool, train_path, args.n_train, args.teacher, args.sleep, args.max_wait):
         print("Done.")

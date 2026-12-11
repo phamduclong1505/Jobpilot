@@ -155,8 +155,21 @@ Mọi response đều kèm `usage`: số lần gọi LLM, token, chi phí USD. T
 
 ## Fine-tune
 
-`data/prepare_data.py` → `training/train_unsloth.py` (QLoRA Qwen2.5-1.5B trên Kaggle) → `serving/` (llama.cpp,
-chạy local hoặc trên HF Space) → đặt `FT_BASE_URL` và chọn model `jobpilot-ft`.
+Match chạy 2 bước: một classifier ML quyết định nhãn và điểm, một LLM fine-tune chỉ viết lời giải thích cho nhãn đó.
+
+```
+data/                      Chuẩn bị dữ liệu (không vào git: *.jsonl, ml/)
+├── splits.py              Tải dataset, chuẩn hóa nhãn, các cách chia train/test (dùng chung)
+├── prepare_ml_data.py     Dữ liệu cho classifier ML → ml/train.jsonl, ml/test.jsonl (chia ngẫu nhiên 80/20)
+└── prepare_llm_data.py    Dữ liệu cho LLM giải thích (teacher gpt-oss viết skills + reason) → train.jsonl, test.jsonl
+training/                  Train
+├── train_classifier.py    Classifier ML: TF-IDF + logistic regression (numpy) → backend/app/models/match_clf.npz
+└── train_unsloth.py       LLM giải thích: QLoRA Qwen2.5-1.5B trên Kaggle → GGUF trên HF Hub
+serving/                   llama.cpp chạy LLM (local hoặc HF Space) → đặt FT_BASE_URL, chọn model jobpilot-ft
+```
+
+Classifier (chia ngẫu nhiên 80/20, CV/JD có thể trùng với train): balanced accuracy 69.7% (đoán ngẫu nhiên 31.8%). Với CV và JD hoàn toàn mới con số chỉ khoảng 47%. Model trong app được train lại trên cả 8000 mẫu.
+Chi tiết: [eval/results/classifier/summary.md](eval/results/classifier/summary.md).
 
 ## Deploy
 

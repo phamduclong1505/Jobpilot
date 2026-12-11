@@ -2,7 +2,8 @@
 
 Tren Kaggle:
   1. Bat GPU (Settings > Accelerator > GPU T4) va Internet.
-  2. Upload data/train.jsonl len lam Kaggle Dataset (hoac len HF Hub).
+  2. Tao data/train.jsonl bang data/prepare_llm_data.py (LLM chi GIAI THICH nhan, xem EXPLAIN_SYSTEM),
+     upload len lam Kaggle Dataset (hoac len HF Hub).
   3. Cell 1:  !pip install -q unsloth
   4. Cell 2:  dan noi dung file nay, sua DATA_PATH / HF_REPO roi chay.
   5. Them HF_TOKEN vao Kaggle Secrets (Add-ons > Secrets) de push model.

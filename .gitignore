@@ -12,3 +12,4 @@ eval/datasets/*.jsonl
 .pytest_cache/
 eval/results/**/*.jsonl
 eval/results/retrieval/ci.md
+data/ml/

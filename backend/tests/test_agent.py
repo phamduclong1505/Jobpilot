@@ -84,19 +84,38 @@ def test_citation_check():
     assert len(c["uncited_sentences"]) == 1
 
 
-def test_match_uses_finetune_prompt(fake_llm):
-    from app import prompts
+def test_match_two_step_classifier_then_explain(fake_llm):
+    from app import match_clf, prompts
     from app.match import match
+    assert match_clf.available()
+    fake = fake_llm(['{"matched_skills": ["Go"], "missing_skills": ["Kubernetes"], "reason": "ok",'
+                     ' "label": "Good Fit", "score": 99}'])
+    res = match("Built APIs with Go for 4 years.", "Requirements\n- Go\n- Kubernetes")
+    label, score = match_clf.predict("Built APIs with Go for 4 years.", "Requirements\n- Go\n- Kubernetes")
+    assert fake.calls[0]["messages"][0]["content"] == prompts.EXPLAIN_SYSTEM
+    assert f"FIT LABEL: {label}" in fake.calls[0]["messages"][1]["content"]
+    # nhan/diem LUON lay tu classifier, LLM co tu dien label/score cung bi bo qua
+    assert res == {"label": label, "score": score, "matched_skills": ["Go"],
+                   "missing_skills": ["Kubernetes"], "summary": "ok"}
+    assert label in match_clf.LABELS and 0 <= score <= 100
+
+
+def test_match_fallback_single_llm_call(fake_llm, monkeypatch):
+    from app import match_clf, prompts
+    from app.match import match
+    monkeypatch.setattr(match_clf, "available", lambda: False)
     fake = fake_llm(['{"label": "Potential Fit", "score": 62, "matched_skills": ["Go"],'
                      ' "missing_skills": ["Kubernetes"], "reason": "ok"}'])
-    res = match("Built APIs with Go for 4 years.", "Requirements\n- Go\n- Kubernetes")
+    res = match("cv", "jd")
     assert fake.calls[0]["messages"][0]["content"] == prompts.MATCH_SYSTEM
     assert res == {"label": "Potential Fit", "score": 62, "matched_skills": ["Go"],
                    "missing_skills": ["Kubernetes"], "summary": "ok"}
 
 
-def test_match_sanitizes_bad_output(fake_llm):
+def test_match_fallback_sanitizes_bad_output(fake_llm, monkeypatch):
+    from app import match_clf
     from app.match import match
+    monkeypatch.setattr(match_clf, "available", lambda: False)
     fake_llm(['{"label": "Great", "score": 150}'])
     res = match("cv", "jd")
     assert res["score"] == 100 and res["label"] == "Good Fit" and res["missing_skills"] == []
