@@ -1,21 +1,18 @@
 # Đề xuất: làm lại classifier nhãn MATCH
 
-Mục tiêu: nâng balanced accuracy từ **54.5%** (mốc hiện tại, đo trên tập test chia theo CV) lên **khoảng 65–70%**, vẫn rẻ, nhanh và có xác suất để làm điểm match.
+Mục tiêu: nâng balanced accuracy từ **54.6%** (mốc của mô hình cũ, đo trên tập test chung 1119 cặp) lên **khoảng 65–70%**, vẫn rẻ, nhanh và có xác suất để làm điểm match.
 
 Không đặt mục tiêu cao hơn: nhãn của dataset khá nhiễu, và dataset chỉ có 643 CV khác nhau.
 
+Nguồn dữ liệu, làm sạch, bỏ trùng và cách chia train/val/test (theo CV, 70/15/15) dùng chung với LLM fine-tune, xem [HUONG_DAN_CHIA_DATA.md](HUONG_DAN_CHIA_DATA.md). Tài liệu này chỉ nói phần riêng của classifier.
+
 ## 1. Hiện trạng và vấn đề
 
-Mô hình hiện tại là TF-IDF + logistic regression, viết bằng numpy (`backend/app/match_clf.py`, `training/train_classifier.py`). Features gồm `R*J`, `R`, `J`, cosine, tỉ lệ từ trùng và độ dài.
+Mô hình cũ là TF-IDF + logistic regression (features `R*J`, `R`, `J`, cosine, tỉ lệ từ trùng, độ dài). **Đã bỏ khỏi repo**; trong lúc chưa có classifier mới, app gọi LLM một lần để ra cả nhãn lẫn giải thích. Các vấn đề dưới đây là lý do bỏ mô hình cũ.
 
 | Vấn đề | Chi tiết |
 |---|---|
-| Rò rỉ dữ liệu | `data/prepare_ml_data.py` chia ngẫu nhiên, cùng một CV nằm ở cả train và test. Kết quả 69.7% là ảo, chia theo CV chỉ còn 54.5% |
-| Dataset nhỏ thật sự | 8000 cặp nhưng chỉ có 643 CV và 351 JD. Có 137 CV chỉ mang đúng một nhãn, nên features `R`, `J` dễ khiến mô hình nhớ từng CV |
-| Tiêu đề dính liền | 630/643 CV bị dính tiêu đề vào nội dung (`SkillsJava`, `SummaryArdent`), sinh ra token sai và làm mất skill |
-| Ký tự lạ | `\xa0`, `​`, `–`, `•`… |
-| Trùng lặp | 7 dòng trùng, trong đó 6 cặp có nhãn mâu thuẫn |
-| Dữ liệu LLM chưa đủ | `data/train.jsonl` mới có 73/600 mẫu, toàn bộ là Good Fit |
+| Nhớ từng CV | Có 137 CV chỉ mang đúng một nhãn, nên features `R`, `J` (vector của từng bên) khiến mô hình nhớ CV thay vì học độ khớp |
 | Giới hạn của TF-IDF | Chỉ nhìn thấy từ trùng nhau. Recall của No Fit chỉ 42%: CV và JD cùng ngành trùng nhiều từ nên bị đoán thành Potential Fit |
 
 ## 2. Kiến trúc đề xuất
@@ -43,20 +40,17 @@ Các phương án không chọn:
 
 | Phương án | Lý do |
 |---|---|
-| TF-IDF + LogReg (hiện tại) | Đã chạm trần ở khoảng 55% |
+| TF-IDF + LogReg (mô hình cũ, đã bỏ) | Đã chạm trần ở khoảng 55% |
 | LLM trực tiếp quyết định nhãn | Đắt, chậm, không ổn định, chưa chắc chính xác hơn |
 | Fine-tune cross-encoder | 643 CV quá ít nên dễ overfit, cần GPU, khó giải thích. Chỉ để làm mốc so sánh về sau |
 | Fine-tune LLM để phân loại | Tốn công nhất, dữ liệu chưa đủ |
 
 ## 3. Tạo dữ liệu cho features
 
-Dataset gốc (`cnamuangtoun/resume-job-description-fit`) chỉ có `resume_text`, `job_description_text`, `label`. Mọi features đều phải tự tạo từ văn bản.
+Dataset chỉ có văn bản CV, JD và nhãn, nên mọi features đều phải tự tạo. Đầu vào là `data/ml/{train,val,test}.jsonl` đã làm sạch (xem hướng dẫn chung).
 
-### 3.1. Làm sạch
-- Tách tiêu đề dính liền với nội dung (`SkillsJava` thành `Skills Java`).
-- Chuẩn hoá `\xa0`, `​` và các ký tự tương tự thành khoảng trắng.
-- Bỏ các dòng trùng và các cặp mâu thuẫn nhãn, còn khoảng 7990 cặp.
-- Đặt phần làm sạch trong code dùng chung giữa script train và backend.
+### 3.1. Làm sạch lúc chạy thật
+- `clean_text` nằm ở `backend/app/text_clean.py`, dùng chung cho script tạo dữ liệu và `backend/app/match.py`, nên lúc train và lúc chạy thật model thấy cùng một kiểu văn bản. Code trích xuất và tính features sau này cũng phải đặt ở chỗ dùng chung như vậy.
 
 ### 3.2. LLM trích xuất có cấu trúc
 Chạy một lần cho mỗi tài liệu, ép trả về JSON theo schema:
@@ -127,7 +121,7 @@ Một script đọc các cache, tính 22 features cho mỗi cặp, rồi lưu v�
 |---|---|---|
 | 18 | `emb_cos_full` | cosine embedding giữa toàn văn CV và toàn văn JD |
 | 19 | `emb_cos_skills` | cosine giữa embedding skill của CV và embedding skill bắt buộc của JD |
-| 20 | `tfidf_cos` | cosine TF-IDF (giữ từ mô hình cũ để làm mốc) |
+| 20 | `tfidf_cos` | cosine TF-IDF giữa CV và JD |
 | 21 | `jd_len` | log của số từ trong JD |
 | 22 | `cv_len` | log của số từ trong CV |
 
@@ -137,20 +131,14 @@ Không đưa vào:
 
 Các ngưỡng (0.8, ±10 năm) là giá trị khởi đầu, sẽ chỉnh trên tập validation.
 
-## 5. Chia dữ liệu
+## 5. Dùng các tập dữ liệu
 
-Chia **một lần, theo CV** (không CV nào nằm ở hai tập), phân tầng theo nhãn:
+Cách chia: xem [HUONG_DAN_CHIA_DATA.md](HUONG_DAN_CHIA_DATA.md). Phần riêng của classifier:
 
-| Tập | Số CV | Số cặp (ước lượng) | Dùng để |
-|---|---|---|---|
-| Train | khoảng 450 (70%) | khoảng 5600 | Train mô hình |
-| Validation | khoảng 96 (15%) | khoảng 1200 | So sánh mô hình, tune tham số, chọn features |
-| Test | khoảng 97 (15%) | khoảng 1200 | Đo **một lần** khi đã chốt mô hình |
-
-- Không dùng k-fold. Vì chỉ có một con số, chênh lệch dưới khoảng 2–3 điểm phần trăm giữa hai mô hình được coi là không khác nhau, và khi đó chọn mô hình đơn giản hơn.
-- Model chạy thật train lại trên toàn bộ khoảng 7990 cặp. Con số hiệu năng lấy từ tập test.
+- **val** dùng để so sánh mô hình, chỉnh tham số, chọn features và các ngưỡng (0.8, ±10 năm).
+- **test** chỉ đo một lần khi đã chốt mô hình.
+- Model chạy thật train lại trên toàn bộ 7987 cặp. Con số hiệu năng lấy từ tập test.
 - Tập con 60 mẫu cân bằng dùng để so với LLM được lấy từ trong tập test.
-- Lưu ý: JD vẫn có thể xuất hiện ở cả train và test. Với features dạng so sánh cặp thì ảnh hưởng nhỏ.
 
 ## 6. Mô hình và đầu ra
 
@@ -162,22 +150,26 @@ Chia **một lần, theo CV** (không CV nào nằm ở hai tập), phân tầng
 
 ## 7. Chỉ số đánh giá
 
-| Chỉ số | Mốc hiện tại (test 300 mẫu, chia theo CV) |
+Mốc của mô hình cũ (TF-IDF + LogReg, L2 = 0.001 chọn trên val; đã bỏ khỏi repo), đo trên tập test chung (1119 cặp, 97 CV).
+Mô hình mới phải vượt mốc này.
+
+| Chỉ số | Mốc |
 |---|---|
-| Balanced accuracy | 54.5% |
-| Macro-F1 | 0.504 |
-| Lỗi nặng (nhầm giữa Good Fit và No Fit) | 13.7% |
-| Recall No Fit | 42% |
+| Balanced accuracy | 54.6% (val: 67.2%) |
+| Macro-F1 | 0.548 |
+| Lỗi nặng (nhầm giữa Good Fit và No Fit) | 15.0% |
+| Recall Good / Potential / No Fit | 52% / 49% / 63% |
+
+Val và test chênh nhau khoảng 12 điểm dù cùng 97 CV mỗi tập: với ít CV như vậy, kết quả dao động nhiều
+theo việc CV nào rơi vào tập nào. Đây là lý do coi chênh lệch dưới 2–3 điểm là không khác nhau.
 
 ## 8. Thứ tự thực hiện
 
 | Bước | Việc | Tốn quota API? |
 |---|---|---|
-| 1 | Làm sạch dữ liệu, chia train/val/test theo CV, đo lại mốc với mô hình hiện tại | Không |
-| 2 | Thử nhanh không cần LLM: embedding + skill dò bằng danh sách (ESCO/O*NET hoặc gom từ JD) + số năm bằng regex + cấp bậc bằng từ khoá, rồi chạy LogReg | Không |
-| 3 | Nếu bước 2 có triển vọng: viết prompt trích xuất, thử trên 20 CV + 20 JD, chạy toàn bộ, đủ 22 features, so LogReg với LightGBM | Có, khoảng 1000 lần gọi |
+| 1 | ✅ Dữ liệu mới (`data/ml/`), đo mốc của mô hình cũ rồi bỏ mô hình cũ, backend làm sạch văn bản giống lúc train | Không |
+| 2 | Features không cần LLM: embedding câu (bge-small), skill dò bằng danh sách gom từ CV tập train, số năm bằng regex, cấp bậc và học vấn bằng từ khoá. **Đã có** (19 features, `backend/app/match_features.py`, tạo bằng `data/build_ml_features.py` → `data/features/`). Chưa train model | Không |
+| 3 | Viết prompt trích xuất, thử trên 20 CV + 20 JD, chạy toàn bộ, đủ 22 features, so LogReg với LightGBM | Có, khoảng 1000 lần gọi |
 | 4 | Đo trên tập test, calibration, cập nhật backend (code trích xuất và tính features dùng chung giữa train và backend) | Không |
 
-Song song: chạy tiếp `data/prepare_llm_data.py` (không kèm `--fresh`) cho đủ 600 mẫu giải thích cân bằng.
-
-Ở bước 3, chạy cả bản không dùng LLM của bước 2 để biết phần trích xuất bằng LLM đóng góp thêm bao nhiêu.
+Chỉ train và so sánh model khi bộ features đã đủ (sau bước 3). Khi đó so thêm bản chỉ dùng features của bước 2 để biết phần trích xuất bằng LLM đóng góp thêm bao nhiêu.

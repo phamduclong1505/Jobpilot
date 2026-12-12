@@ -1,18 +1,16 @@
-"""So sanh ai quyet dinh NHAN match tot hon: classifier ML vs cac LLM, tren cung tap test.
+"""So sanh cac model quyet dinh NHAN match, tren cung tap test.
+(Classifier cu da bo; classifier moi theo training/de_xuat_classifier.md se duoc them vao day.)
 
-    python eval/run_model_compare.py                                                  # chi classifier
-    python eval/run_model_compare.py --models groq-gpt-oss --per-label 20       # + LLM, tap can bang
+    python eval/run_model_compare.py --models groq-gpt-oss --per-label 20       # tap can bang
     python eval/run_model_compare.py --models groq-gpt-oss --per-label 20 --report-only
 
-Tap test: data/test.jsonl (300 mau, tao boi data/prepare_llm_data.py, chia theo CV).
-Classifier "ml-classifier" (TF-IDF + logistic regression, training/train_classifier.py) duoc train LAI
-ngay trong script tren data/ml/ (ca 8000 cap) tru moi cap co CV nam trong test -> khong CV nao trung
-giua train va test, giong dieu kien cua LLM. (Model trong app thi train tren ca 8000 cap, khong dung o day.)
-Classifier khong ton gi nen luon cham ca 300 mau, va cham them tren dung tap con cua LLM de so cung mau.
+Du lieu: goi prepared_splits() cua data/prepare_ml_data.py (lam sach, bo trung, chia theo CV 70/15/15,
+seed 42; xem training/HUONG_DAN_CHIA_DATA.md). Khong doc file nao trong data/.
+- Tap test: tap "test" chung (1119 cap, 97 CV), xao tron co dinh (seed 42).
+- LLM nhan prompt MATCH_SYSTEM dung tu van ban da lam sach (cat 4000 ky tu).
 
---per-label N: tap con N mau dau tien moi nhan (giu thu tu file) cho LLM; khong co -> --limit mau dau.
-Du doan LLM luu theo key (hash cap CV+JD), khong theo vi tri: tao lai test.jsonl thi cap trung van dung lai,
-cap moi moi phai chay; dung lai duoc giua --limit va --per-label.
+--per-label N: tap con N mau dau tien moi nhan (theo thu tu da xao tron) cho LLM; khong co -> --limit mau dau.
+Du doan LLM luu theo key (hash cap CV+JD goc), khong theo vi tri; dung lai duoc giua --limit va --per-label.
 
 LLM chay duoc qua nhieu ngay: moi du doan ghi ngay vao eval/results/model_compare/predictions.jsonl;
 lan sau bo qua mau da xong (loi goi model thi chay lai). Het quota (429 cho qua --max-wait)
@@ -38,45 +36,33 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
-sys.path.insert(0, str(ROOT / "training"))
+sys.path.insert(0, str(ROOT / "data"))
 load_dotenv(ROOT / "backend" / ".env")
 
-from app import llm  # noqa: E402
+from app import llm, prompts  # noqa: E402
+from prepare_ml_data import prepared_splits  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")  # terminal Windows (cp1252) khong in duoc tieng Viet
 
 LABELS = ["Good Fit", "Potential Fit", "No Fit"]
 OTHER = "(khac/loi)"  # JSON hong, label la
-CLASSIFIER = "ml-classifier"
 RESULTS = ROOT / "eval" / "results" / "model_compare"
 PREDS = RESULTS / "predictions.jsonl"
+MAX_CHARS = 4000  # cat CV/JD trong prompt LLM (giong backend/app/match.py)
 
 
-# ---------------- classifier ----------------
-def classifier_preds(test: list[dict]) -> dict[int, dict]:
-    """Train classifier tren data/ml/ tru cac cap co CV trong test, du doan tung mau test."""
-    from train_classifier import features, fit, pairs_of
-
-    ml = []
-    for name in ("train.jsonl", "test.jsonl"):
-        path = ROOT / "data" / "ml" / name
-        if not path.exists():
-            sys.exit(f"Thieu {path.relative_to(ROOT)}: chay python data/prepare_ml_data.py truoc.")
-        ml += [json.loads(line) for line in path.open(encoding="utf-8")]
-    by_key = {r["key"]: r for r in ml}
-    missing = [r["key"] for r in test if r["key"] not in by_key]
-    if missing:
-        sys.exit(f"{len(missing)} mau test khong co trong data/ml/ (dataset doi?): chay lai prepare_ml_data.py")
-    test_ml = [by_key[r["key"]] for r in test]  # van ban day du (LLM nhan ban cat 4000 ky tu)
-    test_resumes = {r["resume"] for r in test_ml}
-    train = [r for r in ml if r["resume"] not in test_resumes]
-    print(f"[{CLASSIFIER}] train {len(train)} cap ({len(ml) - len(train)} cap bo vi trung CV voi test)", flush=True)
-    tf, clf = fit(train)
-    t0 = time.perf_counter()
-    pred = clf.predict(features(tf, pairs_of(test_ml)))
-    lat = (time.perf_counter() - t0) / len(test)  # chi thoi gian du doan, khong tinh train
-    return {i: {"gold": r["gold_label"], "pred": LABELS[p], "latency": lat, "cost": 0.0}
-            for i, (r, p) in enumerate(zip(test, pred))}
+def load_data() -> list[dict]:
+    """Tap test chung. Moi dong co them messages (MATCH_SYSTEM) va gold_label cho LLM."""
+    splits = prepared_splits()
+    test = list(splits["test"])
+    random.Random(42).shuffle(test)  # --per-label / --limit lay mau dau: tranh lay theo thu tu dataset
+    for r in test:
+        r["gold_label"] = r["label"]
+        r["messages"] = [
+            {"role": "system", "content": prompts.MATCH_SYSTEM},
+            {"role": "user", "content": prompts.match_user(r["resume"][:MAX_CHARS], r["jd"][:MAX_CHARS])},
+        ]
+    return test
 
 
 # ---------------- LLM ----------------
@@ -209,44 +195,30 @@ def confusion_table(model: str, preds: list[dict]) -> str:
     return "\n".join(out)
 
 
-def report(all_rows: list[dict], subset: dict[int, dict], llms: list[str], clf: dict[int, dict],
-           done: dict) -> str:
-    n_train_note = ("Classifier train lại trong script trên data/ml/ trừ mọi cặp có CV nằm trong test "
-                    "(không CV nào trùng giữa train và test, giống điều kiện của LLM).")
-    out = [f"Tập test: data/test.jsonl ({len(all_rows)} mẫu, chia theo CV). {n_train_note}",
-           "Balanced acc = trung bình recall 3 nhãn: đoán bừa hay luôn đoán 1 nhãn đều ~33%. "
-           "Lỗi nặng = nhầm giữa Good Fit và No Fit.", ""]
-    confusions = []
-
-    if llms:
-        golds = [r["gold_label"] for r in subset.values()]
-        counts = ", ".join(f"{golds.count(k)} {k}" for k in LABELS)
-        out += [f"## Cùng tập con LLM ({len(subset)} mẫu: {counts})", "", *HEADER, *baselines(golds)]
-        sub_clf = [clf[i] for i in subset]
-        out.append(row_md(f"**{CLASSIFIER}**", metrics(sub_clf)))
-        confusions.append(confusion_table(f"{CLASSIFIER} ({len(subset)} mẫu)", sub_clf))
-        for m in llms:
-            preds = [done[(m, r["key"])] for r in subset.values()
-                     if (m, r["key"]) in done and not done[(m, r["key"])].get("error")]
-            if len(preds) < len(subset):
-                out.append(f"| {m} | {len(preds)}/{len(subset)} (chưa xong) | - | - | - | - | - | - | - |")
-                continue
-            out.append(row_md(m, metrics(preds)))
-            confusions.append(confusion_table(m, preds))
-        out.append("")
-
-    golds = [r["gold_label"] for r in all_rows]
+def report(all_rows: list[dict], subset: dict[int, dict], llms: list[str], done: dict) -> str:
+    golds = [r["gold_label"] for r in subset.values()]
     counts = ", ".join(f"{golds.count(k)} {k}" for k in LABELS)
-    full = list(clf.values())
-    out += [f"## Classifier trên toàn bộ test ({len(all_rows)} mẫu: {counts})", "", *HEADER, *baselines(golds),
-            row_md(f"**{CLASSIFIER}**", metrics(full))]
-    confusions.append(confusion_table(f"{CLASSIFIER} ({len(all_rows)} mẫu)", full))
-    return "\n".join(out) + "\n\n## Ma trận nhầm lẫn\n\n" + "\n\n".join(confusions)
+    out = [f"Tập con của tập test chung ({len(all_rows)} mẫu, 97 CV; training/HUONG_DAN_CHIA_DATA.md): "
+           f"{len(subset)} mẫu ({counts}).",
+           "Balanced acc = trung bình recall 3 nhãn: đoán bừa hay luôn đoán 1 nhãn đều ~33%. "
+           "Lỗi nặng = nhầm giữa Good Fit và No Fit.", "", *HEADER, *baselines(golds)]
+    confusions = []
+    for m in llms:
+        preds = [done[(m, r["key"])] for r in subset.values()
+                 if (m, r["key"]) in done and not done[(m, r["key"])].get("error")]
+        if len(preds) < len(subset):
+            out.append(f"| {m} | {len(preds)}/{len(subset)} (chưa xong) | - | - | - | - | - | - | - |")
+            continue
+        out.append(row_md(m, metrics(preds)))
+        confusions.append(confusion_table(m, preds))
+    if confusions:
+        out += ["", "## Ma trận nhầm lẫn", "", "\n\n".join(confusions)]
+    return "\n".join(out)
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--models", nargs="*", default=[], help="cac LLM so voi classifier (vd. groq-gpt-oss)")
+    p.add_argument("--models", nargs="*", default=[], help="cac LLM can cham (vd. groq-gpt-oss)")
     p.add_argument("--limit", type=int, default=300, help="tap con cho LLM: N mau dau")
     p.add_argument("--per-label", type=int, default=0,
                    help="tap con cho LLM: N mau moi nhan (tap can bang); bo qua --limit")
@@ -257,8 +229,7 @@ def main():
     p.add_argument("--fresh", action="store_true", help="xoa du doan LLM cu, chay lai tu dau")
     args = p.parse_args()
 
-    with (ROOT / "data" / "test.jsonl").open(encoding="utf-8") as f:
-        all_rows = [json.loads(line) for line in f]
+    all_rows = load_data()
     if args.per_label:
         subset, count = {}, {k: 0 for k in LABELS}
         for i, r in enumerate(all_rows):
@@ -268,8 +239,6 @@ def main():
     else:
         subset = dict(enumerate(all_rows[: args.limit]))
 
-    clf = classifier_preds(all_rows)
-
     if args.fresh:
         PREDS.unlink(missing_ok=True)
     PREDS.parent.mkdir(parents=True, exist_ok=True)
@@ -278,7 +247,7 @@ def main():
         for m in args.models:
             evaluate(m, subset, done, args.sleep, args.max_wait)
 
-    out = report(all_rows, subset, args.models, clf, done)
+    out = report(all_rows, subset, args.models, done)
     print("\n" + out)
     (RESULTS / "summary.md").write_text(out + "\n", encoding="utf-8")
 

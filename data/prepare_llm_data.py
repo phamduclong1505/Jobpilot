@@ -1,51 +1,71 @@
-"""Tao du lieu fine-tune LLM GIAI THICH cho tac vu MATCH (dataset va cach chia: data/splits.py).
+"""Du lieu fine-tune LLM GIAI THICH (training/train_unsloth.py).
 
-Match chay 2 buoc: classifier (ML) quyet dinh nhan, LLM fine-tune chi GIAI THICH nhan do.
-Vi vay train.jsonl dung prompts.EXPLAIN_SYSTEM: input = CV + JD + nhan goc cua dataset,
-output = matched_skills, missing_skills, reason do model "teacher" (API) viet.
-test.jsonl van dung prompts.MATCH_SYSTEM (chi nhan) de cham phan loai (eval/run_model_compare.py).
+Tien xu ly GIONG ML (dung lai prepared_splits cua data/prepare_ml_data.py): tai dataset, lam sach,
+bo trung, chia theo CV 70/15/15 seed 42 -> cung cach chia CV voi ML (xem training/HUONG_DAN_CHIA_DATA.md).
+Khong doc data/ml/, chay doc lap:
 
-Chay tu thu muc goc:
-    pip install datasets openai python-dotenv
-    python data/prepare_llm_data.py --n-train 600 --n-test 300 --teacher groq-gpt-oss --fresh
+    python data/prepare_llm_data.py --teacher gemini-flash --sleep 7
 
-Output: data/train.jsonl, data/test.jsonl  (dinh dang chat "messages").
+Chon mau: trong moi tap, lay ngau nhien (seed 42) --n-train/--n-val/--n-test cap, khong can bang nhan.
+Uu tien cap da co dap an teacher trong cache.
 
-- Train CAN BANG: n_train/3 mau moi nhan.
-- Train va test tach theo CV: khong CV nao xuat hien o ca hai tap.
-- Mau train chi duoc ghi khi teacher tra ve du JSON (matched/missing skills, reason). Gap 429 thi cho
-  roi thu lai; het quota (cho qua --max-wait) -> dung, chay lai lenh (khong --fresh) hom sau
-  de tiep tuc. Mau teacher loi kieu khac (JSON hong...) bi bo qua, lay mau du phong cung nhan.
+Moi dong data/llm/<split>.jsonl:
+    messages: system = EXPLAIN_SYSTEM; user = CV + JD (cat MAX_CHARS) + nhan;
+              assistant = JSON {matched_skills, missing_skills, reason} do teacher viet
+    gold_label, key (giong key ben ML)
+
+Teacher: dap an luu vao data/cache/teacher.jsonl theo key (khong vao git) -> khong bao gio goi lai.
+429 -> cho roi thu lai; cho qua --max-wait -> het quota: dung, chay lai lenh de tiep tuc.
+JSON hong / thieu truong -> bo mau do (lay mau ke tiep).
 """
 import argparse
-import hashlib
 import json
 import random
 import re
 import sys
 import time
-from collections import defaultdict
+from collections import Counter
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data"
+CACHE = DATA / "cache" / "teacher.jsonl"
 sys.path.insert(0, str(ROOT / "backend"))
 load_dotenv(ROOT / "backend" / ".env")
 
 from app import llm, prompts  # noqa: E402
-from splits import LABELS, load_rows, norm_label, split_by_resume_n  # noqa: E402
+from prepare_ml_data import prepared_splits  # noqa: E402
 
-MAX_CHARS = 4000  # cat ngan de vua context cua model nho
-TEACHER_KEYS = {"matched_skills", "missing_skills", "reason"}
+MAX_CHARS = 4000  # cat CV/JD cho vua context cua model nho (giong backend/app/match.py)
+TEACHER_KEYS = ("matched_skills", "missing_skills", "reason")
 
 
 class QuotaExhausted(Exception):
     pass
 
 
-def row_key(row) -> str:
-    return hashlib.sha1((row["resume_text"] + "\x00" + row["job_description_text"]).encode()).hexdigest()[:16]
+def read_jsonl(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def user_prompt(row: dict) -> str:
+    return prompts.explain_user(row["resume"][:MAX_CHARS], row["jd"][:MAX_CHARS], row["label"])
+
+
+def record(row: dict, target: dict) -> dict:
+    return {
+        "messages": [
+            {"role": "system", "content": prompts.EXPLAIN_SYSTEM},
+            {"role": "user", "content": user_prompt(row)},
+            {"role": "assistant", "content": json.dumps(target, ensure_ascii=False)},
+        ],
+        "gold_label": row["label"],
+        "key": row["key"],
+    }
 
 
 def teacher_target(teacher: str, user: str, max_wait: float) -> dict:
@@ -65,115 +85,67 @@ def teacher_target(teacher: str, user: str, max_wait: float) -> dict:
             print(f"  rate-limited, waiting {wait:.0f}s", flush=True)
             time.sleep(wait)
             waited += wait
-    if not isinstance(data, dict) or not TEACHER_KEYS <= data.keys():
+    if not isinstance(data, dict) or not set(TEACHER_KEYS) <= data.keys():
         raise ValueError(f"teacher thieu truong: {sorted(data) if isinstance(data, dict) else type(data)}")
-    return {k: data[k] for k in ("matched_skills", "missing_skills", "reason")}
+    return {k: data[k] for k in TEACHER_KEYS}
 
 
-def explain_prompt(row) -> str:
-    return prompts.explain_user(row["resume_text"][:MAX_CHARS], row["job_description_text"][:MAX_CHARS],
-                                norm_label(row["label"]))
+def build(split: str, pool: list[dict], n: int, cache: dict, args) -> bool:
+    rows = list(pool)
+    random.Random(42).shuffle(rows)
+    rows.sort(key=lambda r: r["key"] not in cache)  # dap an co san truoc; sort on dinh giu thu tu ngau nhien
 
-
-def record(row, target: dict, explain: bool) -> dict:
-    """explain=True: mau train cho LLM giai thich; False: mau test cham nhan (MATCH_SYSTEM)."""
-    label = norm_label(row["label"])
-    if explain:
-        system, user = prompts.EXPLAIN_SYSTEM, explain_prompt(row)
-    else:
-        system = prompts.MATCH_SYSTEM
-        user = prompts.match_user(row["resume_text"][:MAX_CHARS], row["job_description_text"][:MAX_CHARS])
-    return {
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-            {"role": "assistant", "content": json.dumps(target, ensure_ascii=False)},
-        ],
-        "gold_label": label,
-        "key": row_key(row),
-    }
-
-
-def build_train(pool: list, path: Path, n_train: int, teacher: str | None, sleep: float, max_wait: float):
-    per_label = n_train // len(LABELS)
-    by_label = defaultdict(list)
-    for r in pool:
-        by_label[norm_label(r["label"])].append(r)
-
-    have = defaultdict(int)
-    done_keys = set()
-    if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                d = json.loads(line)
-                done_keys.add(d["key"])
-                have[d["gold_label"]] += 1
-
-    with path.open("a", encoding="utf-8") as f:
-        for label in LABELS:
-            if len(by_label[label]) < per_label:
-                print(f"[{label}] chi co {len(by_label[label])} mau < {per_label}")
-            for row in by_label[label]:
-                if have[label] >= per_label:
+    picked, ok = [], True
+    with CACHE.open("a", encoding="utf-8") as cf:
+        for row in rows:
+            if len(picked) >= n:
+                break
+            if row["key"] not in cache:
+                try:
+                    target = teacher_target(args.teacher, user_prompt(row), args.max_wait)
+                except QuotaExhausted as e:
+                    print(f"Het quota teacher ({e}). Chay lai lenh de tiep tuc.")
+                    ok = False
                     break
-                if row_key(row) in done_keys:
+                except Exception as e:
+                    print(f"  teacher loi, bo qua mau {row['key']}: {str(e)[:120]}")
+                    time.sleep(args.sleep)
                     continue
-                if teacher:
-                    try:
-                        target = teacher_target(teacher, explain_prompt(row), max_wait)
-                    except QuotaExhausted as e:
-                        print(f"Het quota teacher ({e}). Chay lai lenh (khong --fresh) de tiep tuc.")
-                        return False
-                    except Exception as e:
-                        print(f"  [{label}] teacher loi, bo qua mau: {str(e)[:120]}")
-                        time.sleep(sleep)
-                        continue
-                    time.sleep(sleep)  # ton trong rate limit cua goi free
-                else:
-                    target = {"matched_skills": [], "missing_skills": [], "reason": ""}
-                f.write(json.dumps(record(row, target, explain=True), ensure_ascii=False) + "\n")
-                f.flush()
-                have[label] += 1
-                done_keys.add(row_key(row))
-                print(f"{path.name}: {label} {have[label]}/{per_label}", flush=True)
-    return True
+                time.sleep(args.sleep)  # ton trong rate limit cua goi free
+                cache[row["key"]] = target
+                cf.write(json.dumps({"key": row["key"], "target": target}, ensure_ascii=False) + "\n")
+                cf.flush()
+            picked.append(record(row, cache[row["key"]]))
+            print(f"llm/{split}: {len(picked)}/{n}", flush=True)
+
+    out = DATA / "llm" / f"{split}.jsonl"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("w", encoding="utf-8") as f:  # ghi lai ca file: tat dinh tu ml/ + cache
+        for r in picked:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(f"data/llm/{split}.jsonl: {len(picked)}/{n} mẫu {dict(Counter(r['gold_label'] for r in picked))}")
+    return ok
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--n-train", type=int, default=600, help="tong so mau train, chia deu 3 nhan")
-    p.add_argument("--n-test", type=int, default=300)
-    p.add_argument("--teacher", default=None, help="ten model trong backend/app/llm.py, bo trong = chi dung nhan")
+    p.add_argument("--teacher", required=True, help="model trong backend/app/llm.py, vd gemini-flash")
+    p.add_argument("--n-train", type=int, default=1200)
+    p.add_argument("--n-val", type=int, default=150)
+    p.add_argument("--n-test", type=int, default=150)
     p.add_argument("--sleep", type=float, default=2.0)
     p.add_argument("--max-wait", type=float, default=900, help="giay toi da cho 1 mau khi bi 429")
-    p.add_argument("--out", type=Path, default=ROOT / "data")
-    p.add_argument("--fresh", action="store_true", help="xoa train/test cu, tao lai tu dau")
     args = p.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")
 
-    rows = load_rows()
-    random.seed(42)
-    train_pool, test = split_by_resume_n(rows, args.n_test)
-    random.shuffle(train_pool)
-
-    args.out.mkdir(parents=True, exist_ok=True)
-    train_path, test_path = args.out / "train.jsonl", args.out / "test.jsonl"
-    if args.fresh:
-        train_path.unlink(missing_ok=True)
-        test_path.unlink(missing_ok=True)
-    elif train_path.exists():
-        first = train_path.open(encoding="utf-8").readline()
-        if first.strip() and "key" not in json.loads(first):
-            sys.exit("train.jsonl la dinh dang cu (khong co 'key'): chay voi --fresh.")
-        if first.strip() and json.loads(first)["messages"][0]["content"] != prompts.EXPLAIN_SYSTEM:
-            sys.exit("train.jsonl dung prompt cu (khong phai EXPLAIN_SYSTEM): chay voi --fresh.")
-
-    # Test KHONG can teacher: chi can nhan goc de cham accuracy. Ghi lai moi lan (re, tat dinh).
-    with test_path.open("w", encoding="utf-8") as f:
-        for r in test:
-            f.write(json.dumps(record(r, {"label": norm_label(r["label"])}, explain=False), ensure_ascii=False) + "\n")
-
-    if build_train(train_pool, train_path, args.n_train, args.teacher, args.sleep, args.max_wait):
-        print("Done.")
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    cache = {r["key"]: r["target"] for r in read_jsonl(CACHE)}
+    print(f"cache: {len(cache)} đáp án teacher")
+    splits = prepared_splits()
+    for split, n in (("train", args.n_train), ("val", args.n_val), ("test", args.n_test)):
+        if not build(split, splits[split], n, cache, args):
+            return
+    print("Done.")
 
 
 if __name__ == "__main__":

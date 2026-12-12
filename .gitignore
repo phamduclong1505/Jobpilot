@@ -13,3 +13,6 @@ eval/datasets/*.jsonl
 eval/results/**/*.jsonl
 eval/results/retrieval/ci.md
 data/ml/
+data/llm/
+data/cache/
+data/features/

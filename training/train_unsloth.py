@@ -2,8 +2,10 @@
 
 Tren Kaggle:
   1. Bat GPU (Settings > Accelerator > GPU T4) va Internet.
-  2. Tao data/train.jsonl bang data/prepare_llm_data.py (LLM chi GIAI THICH nhan, xem EXPLAIN_SYSTEM),
-     upload len lam Kaggle Dataset (hoac len HF Hub).
+  2. Tao data/llm/train.jsonl + val.jsonl bang data/prepare_llm_data.py --teacher ... (LLM chi GIAI THICH
+     nhan, xem EXPLAIN_SYSTEM), upload CA HAI file chung 1 Kaggle Dataset (hoac len HF Hub).
+     val.jsonl dung de theo doi overfit (eval_loss); khong co thi tu tach 5% tu train.
+     KHONG upload test.jsonl: chi dung de cham sau cung.
   3. Cell 1:  !pip install -q unsloth
   4. Cell 2:  dan noi dung file nay, sua DATA_PATH / HF_REPO roi chay.
   5. Them HF_TOKEN vao Kaggle Secrets (Add-ons > Secrets) de push model.
@@ -32,7 +34,8 @@ if not os.path.exists(DATA_PATH):  # tu tim train.jsonl trong cac dataset da add
     if not found:
         raise FileNotFoundError("Khong thay train.jsonl - da Add Input dataset vao notebook chua?")
     DATA_PATH = found[0]
-print("DATA_PATH =", DATA_PATH)
+VAL_PATH = os.path.join(os.path.dirname(DATA_PATH), "val.jsonl")
+print("DATA_PATH =", DATA_PATH, "| VAL_PATH =", VAL_PATH if os.path.exists(VAL_PATH) else "(khong co, tach 5% tu train)")
 
 
 def get_secret(name):
@@ -69,12 +72,17 @@ model = FastLanguageModel.get_peft_model(
     random_state=42,
 )
 
-ds = load_dataset("json", data_files=DATA_PATH, split="train")
-ds = ds.map(
-    lambda ex: {"text": tokenizer.apply_chat_template(ex["messages"], tokenize=False)},
-    remove_columns=ds.column_names,
-)
-split = ds.train_test_split(test_size=0.05, seed=42)
+def to_text(path):
+    d = load_dataset("json", data_files=path, split="train")
+    return d.map(lambda ex: {"text": tokenizer.apply_chat_template(ex["messages"], tokenize=False)},
+                 remove_columns=d.column_names)
+
+
+if os.path.exists(VAL_PATH):  # val tach theo CV (data/prepare_llm_data.py): khong CV nao trung voi train
+    split = {"train": to_text(DATA_PATH), "test": to_text(VAL_PATH)}
+else:
+    split = to_text(DATA_PATH).train_test_split(test_size=0.05, seed=42)
+print(f"train {len(split['train'])} mau, val {len(split['test'])} mau")
 
 trainer = SFTTrainer(
     model=model,

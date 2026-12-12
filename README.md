@@ -120,7 +120,7 @@ Chi tiết: [eval/results/agent/summary.md](eval/results/agent/summary.md).
 | [datasets/make_retrieval_queries.py](eval/datasets/make_retrieval_queries.py) | Không đo: tạo bộ query cho `run_retrieval.py` từ corpus thật (3 kiểu câu, nhãn đa mức bằng pooling + LLM) |
 | [run_generation.py](eval/run_generation.py) | Faithfulness theo từng claim, độ phủ trích dẫn, từ chối đúng, chống prompt injection |
 | [run_agent.py](eval/run_agent.py) | Tỉ lệ hoàn thành task, số bước, token, chi phí, thời gian |
-| [run_model_compare.py](eval/run_model_compare.py) | Ai quyết định nhãn match tốt hơn: classifier ML vs LLM trên cùng tập test chia theo CV (`--per-label N` cho tập con cân bằng). Chạy tiếp được qua nhiều ngày khi hết quota |
+| [run_model_compare.py](eval/run_model_compare.py) | Chấm các model quyết định nhãn match trên tập test chung chia theo CV (`--per-label N` cho tập con cân bằng). Chạy tiếp được qua nhiều ngày khi hết quota |
 
 ## Chạy local
 
@@ -155,21 +155,16 @@ Mọi response đều kèm `usage`: số lần gọi LLM, token, chi phí USD. T
 
 ## Fine-tune
 
-Match chạy 2 bước: một classifier ML quyết định nhãn và điểm, một LLM fine-tune chỉ viết lời giải thích cho nhãn đó.
+Hướng mới của Match: một classifier ML quyết định nhãn và điểm (đang làm, xem [training/de_xuat_classifier.md](training/de_xuat_classifier.md)), một LLM fine-tune chỉ viết lời giải thích cho nhãn đó. Trong lúc chưa có classifier, app gọi LLM một lần để ra cả nhãn lẫn giải thích.
 
 ```
-data/                      Chuẩn bị dữ liệu (không vào git: *.jsonl, ml/)
-├── splits.py              Tải dataset, chuẩn hóa nhãn, các cách chia train/test (dùng chung)
-├── prepare_ml_data.py     Dữ liệu cho classifier ML → ml/train.jsonl, ml/test.jsonl (chia ngẫu nhiên 80/20)
-└── prepare_llm_data.py    Dữ liệu cho LLM giải thích (teacher gpt-oss viết skills + reason) → train.jsonl, test.jsonl
+data/                      Chuẩn bị dữ liệu (không vào git: ml/, llm/, cache/) — xem training/HUONG_DAN_CHIA_DATA.md
+├── prepare_ml_data.py     Làm sạch, bỏ trùng, chia theo CV 70/15/15 → ml/train, val, test (classifier)
+└── prepare_llm_data.py    Cùng tiền xử lý và cách chia, teacher viết skills + reason → llm/train, val, test (LLM giải thích)
 training/                  Train
-├── train_classifier.py    Classifier ML: TF-IDF + logistic regression (numpy) → backend/app/models/match_clf.npz, kết quả test → results/classifier.md
 └── train_unsloth.py       LLM giải thích: QLoRA Qwen2.5-1.5B trên Kaggle → GGUF trên HF Hub
 serving/                   llama.cpp chạy LLM (local hoặc HF Space) → đặt FT_BASE_URL, chọn model jobpilot-ft
 ```
-
-Classifier (chia ngẫu nhiên 80/20, CV/JD có thể trùng với train): balanced accuracy 69.7% (đoán ngẫu nhiên 31.8%). Với CV và JD hoàn toàn mới con số chỉ khoảng 47%. Model trong app được train lại trên cả 8000 mẫu.
-Chi tiết: [training/results/classifier.md](training/results/classifier.md).
 
 ## Deploy
 
