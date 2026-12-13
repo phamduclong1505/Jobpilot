@@ -6,7 +6,7 @@ Nguồn dữ liệu, làm sạch, bỏ trùng và cách chia train/val/test dùn
 
 Tính năng Match chạy 2 bước:
 
-1. **Classifier ML** (đang làm theo `training/de_xuat_classifier.md`, dữ liệu `data/ml/`) quyết định nhãn
+1. **Classifier ML** (đang làm theo `training/HUONG_DAN_ML.md`, dữ liệu `data/ml/`) quyết định nhãn
    `Good Fit` / `Potential Fit` / `No Fit` và điểm.
 2. **LLM fine-tune** (Qwen2.5-1.5B + QLoRA) nhận CV + JD + nhãn đã quyết định, và chỉ viết phần giải thích:
    `matched_skills`, `missing_skills`, `reason`. LLM không được đổi nhãn.

@@ -1,6 +1,6 @@
 """Cham CV-JD: 1 lan goi LLM ra nhan, diem, matched/missing skills va ly do (prompts.MATCH_SYSTEM).
 
-Classifier cu (TF-IDF) da bo. Classifier moi (training/de_xuat_classifier.md) se quyet dinh nhan + diem,
+Classifier cu (TF-IDF) da bo. Classifier moi (training/HUONG_DAN_ML.md) se quyet dinh nhan + diem,
 LLM chi giai thich (prompts.EXPLAIN_SYSTEM, giong luc fine-tune trong data/prepare_llm_data.py).
 Van ban duoc lam sach giong luc tao du lieu train (app/text_clean.py).
 """

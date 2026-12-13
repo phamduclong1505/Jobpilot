@@ -1,6 +1,6 @@
 # Tiến độ: LLM fine-tune giải thích cho Match
 
-Hướng dẫn: [HUONG_DAN_DATA_VA_FINETUNE.md](HUONG_DAN_DATA_VA_FINETUNE.md). Dữ liệu và cách chia dùng chung với ML: [HUONG_DAN_CHIA_DATA.md](HUONG_DAN_CHIA_DATA.md).
+Hướng dẫn: [HUONG_DAN_FINETUNE.md](HUONG_DAN_FINETUNE.md). Dữ liệu và cách chia dùng chung với ML: [HUONG_DAN_CHIA_DATA.md](HUONG_DAN_CHIA_DATA.md).
 
 Cập nhật: 12/12/2026
 
@@ -20,6 +20,8 @@ Cập nhật: 12/12/2026
 - Prompt: `EXPLAIN_SYSTEM`; input là CV + JD đã làm sạch (cắt 4000 ký tự) + nhãn gốc.
 - Teacher: `gemini-flash` (Gemini 2.5 Flash). Một phần đáp án cũ do `groq-gpt-oss` viết.
 - Cache đáp án teacher theo `key`: `data/cache/teacher.jsonl` (không vào git, **nên sao lưu**; mất là phải gọi API lại).
+- Cache chỉ lưu `key` và `target`, **không lưu tên model**, nên không biết đáp án nào do Gemini, đáp án nào do Groq viết.
+  Nên sửa `prepare_llm_data.py` để lưu thêm tên model (như `data/extracted/` của ML).
 
 | File | Đã có | Cần | Nhãn (No / Good / Potential) |
 |---|---|---|---|

@@ -1,5 +1,5 @@
 """So sanh cac model quyet dinh NHAN match, tren cung tap test.
-(Classifier cu da bo; classifier moi theo training/de_xuat_classifier.md se duoc them vao day.)
+(Classifier cu da bo; classifier moi theo training/HUONG_DAN_ML.md se duoc them vao day.)
 
     python eval/run_model_compare.py --models groq-gpt-oss --per-label 20       # tap can bang
     python eval/run_model_compare.py --models groq-gpt-oss --per-label 20 --report-only

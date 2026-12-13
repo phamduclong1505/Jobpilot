@@ -1,4 +1,4 @@
-"""Tao bang features cho classifier MATCH (KHONG train model). Theo training/de_xuat_classifier.md.
+"""Tao bang features cho classifier MATCH (KHONG train model). Theo training/HUONG_DAN_ML.md.
 
     python data/prepare_ml_data.py        # neu chua co data/ml/
     python data/build_ml_features.py

@@ -155,7 +155,7 @@ Mọi response đều kèm `usage`: số lần gọi LLM, token, chi phí USD. T
 
 ## Fine-tune
 
-Hướng mới của Match: một classifier ML quyết định nhãn và điểm (đang làm, xem [training/de_xuat_classifier.md](training/de_xuat_classifier.md)), một LLM fine-tune chỉ viết lời giải thích cho nhãn đó. Trong lúc chưa có classifier, app gọi LLM một lần để ra cả nhãn lẫn giải thích.
+Hướng mới của Match: một classifier ML quyết định nhãn và điểm (đang làm, xem [training/HUONG_DAN_ML.md](training/HUONG_DAN_ML.md)), một LLM fine-tune chỉ viết lời giải thích cho nhãn đó. Trong lúc chưa có classifier, app gọi LLM một lần để ra cả nhãn lẫn giải thích.
 
 ```
 data/                      Chuẩn bị dữ liệu (không vào git: ml/, llm/, cache/) — xem training/HUONG_DAN_CHIA_DATA.md

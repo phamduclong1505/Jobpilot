@@ -1,4 +1,4 @@
-"""Features so sanh cap CV-JD cho classifier nhan MATCH (buoc 2 cua training/de_xuat_classifier.md:
+"""Features so sanh cap CV-JD cho classifier nhan MATCH (buoc 2 cua training/HUONG_DAN_ML.md:
 KHONG goi LLM). Dung chung giua luc tao features (data/build_ml_features.py) va luc chay that, de hai ben
 tinh features giong het nhau.
 

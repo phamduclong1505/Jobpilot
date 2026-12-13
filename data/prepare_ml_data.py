@@ -1,4 +1,4 @@
-"""Du lieu cho classifier ML, theo training/de_xuat_classifier.md (buoc 1).
+"""Du lieu cho classifier ML, theo training/HUONG_DAN_ML.md (buoc 1).
 
 Dataset: cnamuangtoun/resume-job-description-fit (resume_text, job_description_text, label),
 8000 cap, chi 643 CV va 351 JD khac nhau. Khong goi API, chay ~1 phut:

@@ -56,8 +56,8 @@ Dataset chỉ có văn bản CV, JD và nhãn, nên mọi features đều phải
 Chạy một lần cho mỗi tài liệu, ép trả về JSON theo schema:
 
 ```
-CV: { skills: [...], positions: [{title, start_year, end_year}], seniority: 0-4,
-      domain: str, education: 0-4 }
+CV: { skills: [...], positions: [{title, start_year, end_year, is_current}], seniority: 0-4,
+      domain: str, education: 0-4, stated_years: số|null }
 JD: { required_skills: [...], nice_skills: [...], min_years: số|null, seniority: 0-4,
       domain: str, min_education: 0-4|null, title: str }
 ```
@@ -67,7 +67,11 @@ Quy ước:
 - education: 0 = không yêu cầu hoặc không có, 1 = trung cấp, 2 = cử nhân, 3 = thạc sĩ, 4 = tiến sĩ
 
 Nguyên tắc:
-- `years_exp` **tính bằng code** từ danh sách `positions`, không để LLM tự cộng. "Present" thì lấy năm của dataset làm năm kết thúc.
+- `years_exp` **tính bằng code** từ danh sách `positions`, không để LLM tự cộng. "Present" thì lấy năm lớn nhất xuất hiện trong CV làm năm kết thúc.
+- Dataset đã cắt năm ở nhiều ngày tháng (vd `01/1toCurrent`). Prompt bắt LLM trả `null` cho những năm này, không được đoán.
+  Vì vậy có thêm `stated_years` (số năm CV tự ghi, vd "12+ years of experience"), và `years_exp` = max(số năm tính từ `positions`, `stated_years`).
+- Code: `backend/app/extract.py` (schema, prompt, `years_exp`; dùng chung với backend). Script: `data/extract_docs.py`
+  (`--limit 20` để chạy thử, `--review` để in kết quả cạnh văn bản gốc, `--model` để chọn model). Mỗi dòng cache ghi tên model đã dùng.
 - Cấp bậc và học vấn chọn trong danh sách cố định (enum). Thiếu thông tin thì trả `null`, không bịa.
 - Cache theo hash văn bản vào `data/extracted/cv.jsonl` và `data/extracted/jd.jsonl`. Gặp lỗi 429 thì chạy tiếp từ chỗ dừng.
 - Chi phí ước lượng: khoảng 1.5 triệu token, dưới $1 với gpt-oss-120b trên Groq. Vướng mắc chính là giới hạn rate.

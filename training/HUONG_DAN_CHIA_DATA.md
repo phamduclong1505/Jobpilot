@@ -105,5 +105,5 @@ Hai script chạy độc lập, không cần theo thứ tự. Script LLM không 
 ## 8. Tài liệu riêng (sẽ viết)
 
 - Hướng dẫn ML: features, train classifier, calibration, đánh giá
-  (xem thêm đề xuất trong `training/de_xuat_classifier.md`).
+  (xem thêm đề xuất trong `training/HUONG_DAN_ML.md`).
 - Hướng dẫn LLM fine-tune: tạo đáp án teacher, train QLoRA trên Kaggle, đánh giá phần giải thích.

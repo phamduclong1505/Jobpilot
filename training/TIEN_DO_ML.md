@@ -1,8 +1,8 @@
 # Tiến độ: classifier ML cho Match
 
-Kế hoạch: [de_xuat_classifier.md](de_xuat_classifier.md). Dữ liệu và cách chia dùng chung với LLM: [HUONG_DAN_CHIA_DATA.md](HUONG_DAN_CHIA_DATA.md).
+Kế hoạch: [HUONG_DAN_ML.md](HUONG_DAN_ML.md). Dữ liệu và cách chia dùng chung với LLM: [HUONG_DAN_CHIA_DATA.md](HUONG_DAN_CHIA_DATA.md).
 
-Cập nhật: 12/12/2026
+Cập nhật: 13/12/2026
 
 ## Tổng quan
 
@@ -10,7 +10,7 @@ Cập nhật: 12/12/2026
 |---|---|---|
 | 1 | Dữ liệu sạch, bỏ trùng, chia theo CV 70/15/15 | ✅ Xong |
 | 2 | Features không cần LLM (19 features) | ✅ Xong |
-| 3 | LLM trích xuất CV/JD, đủ 22 features | ⏳ Chưa làm |
+| 3 | LLM trích xuất CV/JD, đủ 22 features | ⏳ Đang làm: trích xuất 477/994 tài liệu |
 | — | Train và chọn model (LogReg so với LightGBM) | ⏸ Chờ bước 3 |
 | 4 | Calibration, đo trên test, đưa vào backend | ⏸ Chờ |
 
@@ -54,12 +54,35 @@ Hạn chế đã biết:
 - Danh sách skill còn nhiễu, có cả từ chung chung như "https", "fax", "basis". Bước 3 sẽ thay bằng skill do LLM trích xuất.
 - Cấp bậc và học vấn dò bằng từ khoá nên chỉ ở mức thô.
 
-## Bước 3: LLM trích xuất (việc tiếp theo)
+## Bước 3: LLM trích xuất (đang làm)
 
-- Viết prompt trích xuất theo schema trong đề xuất (mục 3.2). Chạy thử trên 20 CV + 20 JD, đọc kết quả và sửa prompt cho tới khi đạt.
-- Chạy toàn bộ: 643 CV + 351 JD, khoảng 1000 lần gọi. Cache theo hash vào `data/extracted/`.
-- Thêm các features từ dữ liệu trích xuất vào `match_features.py`, cho đủ 22 features.
-- **Đang vướng:** quota miễn phí trong ngày của Gemini và Groq đều đã hết (cũng đang dùng để tạo dữ liệu LLM fine-tune).
+- Code: `backend/app/extract.py` (schema, prompt, cách tính `years_exp`). Script: `data/extract_docs.py`.
+- Cache: `data/extracted/{cv,jd}.jsonl` theo hash văn bản, không vào git. **Nên sao lưu**; mất là phải gọi API lại.
+- Chạy thử 20 CV + 20 JD (Gemini) và đọc lại kết quả:
+  - Skill, học vấn, `min_years` của JD đều đúng (vd "0-2 years" thành 0, "4-year accounting degree" thành cử nhân).
+  - Đã sửa một lỗi: dataset cắt năm ở nhiều ngày tháng (`01/1toCurrent`), nên có CV ghi "12+ years" mà bị tính 0 năm, và LLM từng tự bịa năm.
+    Prompt giờ bắt LLM trả `null` cho năm bị cắt, và có thêm `stated_years`. Sau khi sửa, 20/20 CV không còn năm bịa.
+  - Số năm tính được khớp với cách dùng regex của bước 2 (lệch vài năm), riêng các CV bị cắt năm thì nay ra đúng.
+
+| Loại | Gemini | Groq | Đã xong | Còn lại |
+|---|---|---|---|---|
+| CV | 416 | 41 | 457/643 | 186 |
+| JD | 20 | 0 | 20/351 | 331 |
+
+- **Đang dừng:** cả hai model đều hết quota ngày 13/12.
+  - Gemini 2.5 Flash: làm được khoảng 400 tài liệu/ngày; quota reset khoảng 15:00 giờ Việt Nam.
+  - Groq gpt-oss-120b: giới hạn 200.000 token/ngày, chỉ được khoảng 40 tài liệu/ngày.
+- Chạy tiếp (tự bỏ qua tài liệu đã có; dùng Groq khi Gemini hết quota):
+
+```
+python data/extract_docs.py                        # Gemini (mặc định)
+python data/extract_docs.py --model groq-gpt-oss --sleep 2
+```
+
+- **Cần kiểm tra vì trộn hai model:** so thử trên 5 CV, số năm của Gemini và Groq khớp hoàn toàn, nhưng skill chỉ trùng 36–62% (Jaccard),
+  và Groq chấm seniority thấp hơn 1 bậc ở 3/5 CV. Trước khi train cần đo xem features có lệch theo model không
+  (vd so phân bố `seniority`, số skill giữa hai nhóm). Nếu lệch thì chạy lại phần của Groq bằng Gemini.
+- Việc tiếp theo, sau khi trích xuất xong: thêm features từ dữ liệu trích xuất vào `match_features.py` cho đủ 22 features (mục 4 của hướng dẫn).
 
 ## Vấn đề cần kiểm tra trước khi train
 
