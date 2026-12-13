@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import CvPage from "./pages/CvPage.jsx";
 import SearchPage from "./pages/SearchPage.jsx";
+import AskPage from "./pages/AskPage.jsx";
 import MatchPage from "./pages/MatchPage.jsx";
 import AgentPage from "./pages/AgentPage.jsx";
 
 const TABS = [
   { id: "cv", label: "1. CV" },
-  { id: "search", label: "2. Search & Ask (RAG)" },
-  { id: "match", label: "3. Match" },
-  { id: "agent", label: "4. Agent" },
+  { id: "search", label: "2. Search" },
+  { id: "ask", label: "3. Ask (RAG)" },
+  { id: "match", label: "4. Match" },
+  { id: "agent", label: "5. Agent" },
 ];
 
 function load(key, fallback) {
@@ -51,6 +53,7 @@ export default function App() {
 
       {tab === "cv" && <CvPage resume={resume} setResume={setResume} />}
       {tab === "search" && <SearchPage onMatch={openMatch} />}
+      {tab === "ask" && <AskPage />}
       {tab === "match" && <MatchPage resume={resume} job={jobForMatch} />}
       {tab === "agent" && <AgentPage resume={resume} />}
     </div>

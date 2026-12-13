@@ -4,7 +4,6 @@ Moi task (fixtures/agent_tasks.jsonl) co check tat dinh tren ket qua co cau truc
   shortlist_any:   shortlist phai chua it nhat 1 job trong danh sach
   shortlist_none:  khong duoc chua job nao trong danh sach (vd. job co prompt injection f31)
   must_call:       cac tool bat buoc da duoc goi
-  letter_for_any:  co cover letter cho 1 trong cac job nay
   max_shortlist:   so job toi da
 
     python eval/run_agent.py --repeat 2
@@ -26,8 +25,6 @@ def check(task: dict, out: dict) -> dict:
         res["shortlist_none"] = not (picked & set(c["shortlist_none"]))
     if "must_call" in c:
         res["must_call"] = set(c["must_call"]) <= called
-    if "letter_for_any" in c:
-        res["letter_for_any"] = bool(set(out["letters"]) & set(c["letter_for_any"]))
     if "max_shortlist" in c:
         res["max_shortlist"] = len(picked) <= c["max_shortlist"]
     res["finished"] = out["stopped"] == "done"

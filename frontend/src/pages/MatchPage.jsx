@@ -5,8 +5,7 @@ export default function MatchPage({ resume, job }) {
   const [jd, setJd] = useState("");
   const [jobId, setJobId] = useState(null);
   const [match, setMatch] = useState(null);
-  const [letter, setLetter] = useState(null);
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -14,22 +13,20 @@ export default function MatchPage({ resume, job }) {
       setJobId(job.job_id);
       setJd("");
       setMatch(null);
-      setLetter(null);
     }
   }, [job]);
 
   const body = () => ({ resume, ...(jobId ? { job_id: jobId } : { jd }) });
 
-  async function run(kind) {
-    setBusy(kind);
+  async function run() {
+    setBusy(true);
     setError("");
     try {
-      if (kind === "match") setMatch(await api.match(body()));
-      else setLetter(await api.coverLetter(body()));
+      setMatch(await api.match(body()));
     } catch (e) {
       setError(e.message);
     }
-    setBusy("");
+    setBusy(false);
   }
 
   if (!resume) return <p>Hãy nhập CV ở tab 1 trước.</p>;
@@ -50,11 +47,8 @@ export default function MatchPage({ resume, job }) {
         <textarea rows={10} placeholder="Dán Job Description..." value={jd} onChange={(e) => setJd(e.target.value)} />
       )}
       <div className="row">
-        <button onClick={() => run("match")} disabled={!ready || busy}>
-          {busy === "match" ? "Đang chấm..." : "Chấm điểm"}
-        </button>
-        <button onClick={() => run("letter")} disabled={!ready || busy}>
-          {busy === "letter" ? "Đang viết..." : "Viết cover letter"}
+        <button onClick={run} disabled={!ready || busy}>
+          {busy ? "Đang chấm..." : "Chấm điểm"}
         </button>
       </div>
       {error && <p className="error">{error}</p>}
@@ -77,38 +71,6 @@ export default function MatchPage({ resume, job }) {
         </div>
       )}
 
-      {letter && (
-        <div className="card">
-          <h3>
-            Cover letter{" "}
-            {letter.result.passed != null && (
-              <span className="muted">
-                {letter.result.passed ? "✓ qua review" : "⚠ chưa đạt ngưỡng"} sau {letter.result.rounds.length} vòng
-              </span>
-            )}
-          </h3>
-          <pre className="letter">{letter.result.final}</pre>
-          {letter.result.rounds.map((rd) => (
-            <details key={rd.round}>
-              <summary>
-                Vòng {rd.round}: {Object.entries(rd.critique.scores).map(([k, v]) => `${k} ${v}`).join(" · ")}
-                {rd.critique.fabricated_claims.length > 0 && ` · ⚠ ${rd.critique.fabricated_claims.length} claim bịa`}
-              </summary>
-              <pre className="letter">{rd.draft}</pre>
-              <ul>
-                {rd.critique.fabricated_claims.map((c, i) => (
-                  <li key={i} className="error">
-                    {c}
-                  </li>
-                ))}
-                {rd.critique.fixes.map((c, i) => (
-                  <li key={`f${i}`}>{c}</li>
-                ))}
-              </ul>
-            </details>
-          ))}
-        </div>
-      )}
     </section>
   );
 }

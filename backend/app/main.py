@@ -18,7 +18,6 @@ from . import ingest, llm, prompts  # noqa: E402
 from . import match as matcher  # noqa: E402
 from .agent import career, memory  # noqa: E402
 from .agent.core import Budget  # noqa: E402
-from .agent.reflection import write_cover_letter  # noqa: E402
 from .db import AgentRun, engine, get_session, init_db  # noqa: E402
 from .rag.answer import ask  # noqa: E402
 from .rag.retriever import RetrievalConfig, get_index  # noqa: E402
@@ -136,7 +135,7 @@ def ask_api(req: SearchReq):
     return {**res, "usage": usage}
 
 
-# ---------- Match & cover letter ----------
+# ---------- Match ----------
 class MatchReq(BaseModel):
     resume: str
     jd: str = ""
@@ -160,12 +159,6 @@ def match_api(req: MatchReq):
     return {"result": res, "usage": usage}
 
 
-@app.post("/api/cover-letter")
-def cover_letter_api(req: MatchReq):
-    res, usage = guarded(write_cover_letter, req.resume[:MAX_CHARS], _jd(req))
-    return {"result": res, "usage": usage}
-
-
 # ---------- Agent ----------
 class AgentReq(BaseModel):
     resume: str
@@ -179,12 +172,26 @@ def agent_run(req: AgentReq):
     out, _ = guarded(career.run, req.resume[:MAX_CHARS], req.request, model, budget)
     with Session(engine) as s:
         run = AgentRun(request=req.request, final=out["final"], stopped=out["stopped"],
-                       result=json.dumps({k: out[k] for k in ("shortlist", "matches", "letters")}, default=str),
+                       result=json.dumps({k: out[k] for k in ("shortlist", "matches")}, default=str),
                        trace=json.dumps(out["trace"], default=str), usage=json.dumps(out["usage"]))
         s.add(run)
         s.commit()
         s.refresh(run)
     return {"run_id": run.id, "model": model, **out}
+
+
+@app.get("/api/agent/tools")
+def agent_tools():
+    tools = career.build_tools("", {"seen": set(), "shortlist": [], "matches": {}})
+    out = []
+    for t in tools:
+        params = t.schema["function"]["parameters"]
+        req = set(params.get("required", []))
+        args = [{"name": k, "type": v.get("type") or "/".join(x.get("type", "?") for x in v.get("anyOf", [])),
+                 "required": k in req, "description": v.get("description", "")}
+                for k, v in params.get("properties", {}).items()]
+        out.append({"name": t.name, "description": t.description, "max_calls": t.max_calls, "args": args})
+    return out
 
 
 @app.get("/api/agent/runs")

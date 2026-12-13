@@ -48,10 +48,22 @@ def test_unknown_tool_and_loop_guard(fake_llm):
     log = []
     ctx = RunContext(model="groq-gpt-oss")
     with ctx.scope():
-        run_react(ctx, "sys", "q", _tools(log))
+        res = run_react(ctx, "sys", "q", _tools(log))
     oks = [e["ok"] for e in ctx.trace if e["kind"] == "tool"]
     assert oks == [False, True, True, False]  # unknown tool; lan goi y het thu 3 bi chan
     assert len(log) == 2
+    assert [e["blocked"] for e in ctx.trace if e["kind"] == "tool"] == [None, None, None, "repeat"]
+    assert res.tool_stats["add"] == {"calls": 2, "failed": 0, "blocked": 1}
+    assert [e["cum_tokens"] for e in ctx.trace if e["kind"] == "llm"] == [120, 240, 360, 480, 600]
+
+
+def test_call_limit_is_counted_as_blocked(fake_llm):
+    fake_llm([*[tool_call("add", {"a": i, "b": 0}, f"c{i}") for i in range(4)], "done"])
+    ctx = RunContext(model="groq-gpt-oss")
+    with ctx.scope():
+        res = run_react(ctx, "sys", "q", _tools([]))
+    assert res.tool_stats["add"] == {"calls": 3, "failed": 0, "blocked": 1}
+    assert ctx.trace[-2]["blocked"] == "call_limit"
 
 
 def test_budget_stops_and_summarizes(fake_llm):

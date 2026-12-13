@@ -88,7 +88,8 @@ class RunContext:
             out = llm.complete(self.model, messages, tools, temperature)
         self.event("llm", tokens=out.prompt_tokens + out.completion_tokens,
                    cost=round(sum(c.cost for c in u.calls), 6), latency=round(out.latency, 2),
-                   tool_calls=[c.name for c in out.tool_calls], content=out.content[:400])
+                   tool_calls=[c.name for c in out.tool_calls], content=out.content[:400],
+                   cum_tokens=self.usage.tokens, cum_cost=round(self.usage.cost, 6))
         return out
 
 
@@ -97,6 +98,7 @@ class AgentResult:
     final: str
     stopped: str  # done|max_steps|max_tokens|max_cost|timeout
     messages: list[dict]
+    tool_stats: dict = field(default_factory=dict)  # name -> {calls, failed, blocked}
 
 
 MAX_OBS = 6000
@@ -119,6 +121,7 @@ def run_react(ctx: RunContext, system: str, user: str, tools: list[Tool],
     seen: Counter = Counter()
     local_steps = 0
     stopped = "done"
+    stats = {t.name: {"calls": 0, "failed": 0, "blocked": 0} for t in tools}
     while True:
         try:
             ctx.check()
@@ -140,29 +143,42 @@ def run_react(ctx: RunContext, system: str, user: str, tools: list[Tool],
             continue
         messages.append(_assistant_msg(out))
         if not out.tool_calls:
-            return AgentResult(out.content, "done", messages)
+            return AgentResult(out.content, "done", messages, stats)
 
         for c in out.tool_calls:
             t0 = time.time()
             tool = by_name.get(c.name)
             sig = (c.name, c.arguments.strip())
             seen[sig] += 1
+            blocked = None
+            cost = 0.0
             try:
                 if not tool:
                     raise ValueError(f"unknown tool '{c.name}'. Available: {list(by_name)}")
                 if tool.max_calls is not None and calls_per_tool[c.name] >= tool.max_calls:
+                    blocked = "call_limit"
                     raise PermissionError(f"tool '{c.name}' call limit ({tool.max_calls}) reached")
                 if seen[sig] > 2:
+                    blocked = "repeat"
                     raise RuntimeError("identical call repeated 3 times; change arguments or finish")
                 calls_per_tool[c.name] += 1
-                result, ok = tool.call(c.arguments), True
+                with llm.track_usage() as tu:  # LLM goi long trong tool (vd. match_resume)
+                    try:
+                        result, ok = tool.call(c.arguments), True
+                    finally:
+                        cost = tu.cost
             except ValidationError as e:
                 result, ok = {"error": "invalid arguments", "details": e.errors(include_url=False)}, False
             except Exception as e:  # loi tool -> observation de LLM tu sua
                 result, ok = {"error": f"{type(e).__name__}: {e}"}, False
             content = json.dumps(result, ensure_ascii=False, default=str)
-            ctx.event("tool", name=c.name, args=_safe_json(c.arguments), ok=ok,
-                      ms=round((time.time() - t0) * 1000), result=content[:500])
+            if c.name in stats:
+                st = stats[c.name]
+                st["calls"] += 0 if blocked else 1
+                st["failed"] += 0 if ok or blocked else 1
+                st["blocked"] += 1 if blocked else 0
+            ctx.event("tool", name=c.name, args=_safe_json(c.arguments), ok=ok, blocked=blocked,
+                      ms=round((time.time() - t0) * 1000), cost=round(cost, 6), result=content[:500])
             messages.append({"role": "tool", "tool_call_id": c.id, "content": content[:MAX_OBS]})
 
     # het ngan sach: 1 luot cuoi khong tool de tong ket nhung gi da co
@@ -171,9 +187,9 @@ def run_react(ctx: RunContext, system: str, user: str, tools: list[Tool],
                                                 "final answer with what you already have."})
     try:
         out = ctx.llm(messages, None)
-        return AgentResult(out.content, stopped, messages)
+        return AgentResult(out.content, stopped, messages, stats)
     except Exception as e:
-        return AgentResult(f"(stopped: {stopped}; {e})", stopped, messages)
+        return AgentResult(f"(stopped: {stopped}; {e})", stopped, messages, stats)
 
 
 def _inline_refs(schema: dict) -> dict:

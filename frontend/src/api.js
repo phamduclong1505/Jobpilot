@@ -32,9 +32,9 @@ export const api = {
   ask: (query, config) => post("/api/ask", { query, config }),
 
   match: (body) => post("/api/match", body),
-  coverLetter: (body) => post("/api/cover-letter", body),
 
   runAgent: (body) => post("/api/agent/run", body),
+  agentTools: () => request("/api/agent/tools"),
   runs: () => request("/api/agent/runs"),
   run: (id) => request(`/api/agent/runs/${id}`),
 

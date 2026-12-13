@@ -29,37 +29,205 @@ function MemoryPanel() {
   );
 }
 
-function Trace({ trace }) {
+function ToolsPanel() {
+  const [tools, setTools] = useState([]);
+  useEffect(() => {
+    api.agentTools().then(setTools).catch(() => {});
+  }, []);
   return (
-    <div className="timeline">
-      {trace.map((e, i) => (
-        <div key={i} className={`ev ${e.kind} ${e.ok === false ? "fail" : ""}`}>
-          <span className="t">{e.t}s</span> <b>{e.kind}</b>{" "}
-          {e.kind === "llm" && (
-            <>
-              {e.tokens} tok · ${e.cost} · {e.latency}s {e.tool_calls.length > 0 && `→ ${e.tool_calls.join(", ")}`}
-              {e.content && <div className="muted">{e.content}</div>}
-            </>
-          )}
-          {e.kind === "tool" && (
-            <>
-              {e.name}({JSON.stringify(e.args)}) · {e.ms}ms
-              <div className="muted">{e.result}</div>
-            </>
-          )}
-          {(e.kind === "plan" || e.kind === "replan") && (
-            <ol>
-              {e.steps.map((s, j) => (
-                <li key={j}>{s.goal}</li>
+    <details className="card">
+      <summary>Tool của agent ({tools.length})</summary>
+      {tools.map((t) => (
+        <div key={t.name} className="card small">
+          <b>
+            <code>{t.name}</code>
+          </b>{" "}
+          {t.max_calls != null && <span className="tag">≤ {t.max_calls} lần/lượt</span>}
+          <div className="muted">{t.description}</div>
+          {t.args.length > 0 && (
+            <div className="muted">
+              Tham số:{" "}
+              {t.args.map((a, i) => (
+                <span key={a.name} title={a.description}>
+                  {i > 0 && ", "}
+                  <code>
+                    {a.name}
+                    {a.required ? "" : "?"}: {a.type}
+                  </code>
+                </span>
               ))}
-            </ol>
+            </div>
           )}
-          {e.kind === "step_start" && `#${e.index}: ${e.goal}`}
-          {e.kind === "step_end" && `#${e.index} ${e.failed ? "FAILED" : "ok"}: ${e.result}`}
-          {e.kind === "stop" && `budget: ${e.reason}`}
-          {e.kind === "memory" && <pre>{e.recalled}</pre>}
         </div>
       ))}
+    </details>
+  );
+}
+
+const STOP_LABEL = {
+  done: "Hoàn thành",
+  max_steps: "Hết số bước",
+  max_tokens: "Hết token",
+  max_cost: "Hết ngân sách $",
+  timeout: "Hết thời gian",
+};
+
+function fmtArgs(args) {
+  if (!args || typeof args !== "object") return String(args ?? "");
+  return Object.entries(args)
+    .filter(([, v]) => v != null && v !== "")
+    .map(([k, v]) => `${k}=${typeof v === "string" ? `"${v}"` : JSON.stringify(v)}`)
+    .join(", ");
+}
+
+function Meter({ label, used, max, fmt = (v) => v }) {
+  const pct = max ? Math.min(100, (used / max) * 100) : 0;
+  const level = pct >= 100 ? "full" : pct >= 75 ? "warn" : "";
+  return (
+    <div className="meter">
+      <div className="meter-head">
+        <span>{label}</span>
+        <span>
+          <b>{fmt(used)}</b> / {fmt(max)}
+        </span>
+      </div>
+      <div className="bar">
+        <div className={`fill ${level}`} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function ResourcePanel({ res }) {
+  const b = res.budget;
+  const u = res.usage;
+  if (!b) return null; // lan chay cu chua co thong tin ngan sach
+  return (
+    <div className="card">
+      <h3>Kiểm soát tài nguyên</h3>
+      <p className="muted">
+        Mọi lần gọi LLM, kể cả bên trong tool, đều tính vào ngân sách. Chạm một giới hạn bất kỳ thì agent dừng và tổng
+        kết với những gì đã có.
+      </p>
+      <div className="meters">
+        <Meter label="Bước (lượt LLM)" used={res.steps} max={b.max_steps} />
+        <Meter label="Token" used={u.tokens} max={b.max_tokens} fmt={(v) => v.toLocaleString()} />
+        <Meter label="Chi phí" used={u.cost_usd} max={b.max_cost_usd} fmt={(v) => `$${Number(v).toFixed(4)}`} />
+        <Meter label="Thời gian" used={u.wall_s} max={b.timeout_s} fmt={(v) => `${Math.round(v)}s`} />
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Tool</th>
+            <th>Đã gọi / giới hạn</th>
+            <th>Lỗi</th>
+            <th>Bị chặn</th>
+          </tr>
+        </thead>
+        <tbody>
+          {res.tools.map((t) => (
+            <tr key={t.name} className={t.calls || t.blocked ? "" : "dim"}>
+              <td>
+                <code>{t.name}</code>
+              </td>
+              <td>
+                {t.calls} / {t.max_calls ?? "∞"}
+              </td>
+              <td className={t.failed ? "error" : ""}>{t.failed || "–"}</td>
+              <td className={t.blocked ? "warn-text" : ""}>{t.blocked || "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted">
+        {u.llm_calls} lần gọi LLM · thời gian chờ LLM {u.llm_latency_s}s · đã xem {res.seen_jobs} job
+      </p>
+    </div>
+  );
+}
+
+function groupSteps(trace) {
+  const groups = [];
+  let cur = null;
+  for (const e of trace) {
+    if (e.kind === "llm") {
+      cur = { llm: e, tools: [] };
+      groups.push(cur);
+    } else if (e.kind === "tool" && cur) {
+      cur.tools.push(e);
+    } else {
+      groups.push({ note: e });
+      cur = null;
+    }
+  }
+  return groups;
+}
+
+function ToolEvent({ e }) {
+  const status = e.blocked ? "blocked" : e.ok ? "ok" : "fail";
+  const badge =
+    e.blocked === "call_limit" ? "chặn: vượt giới hạn" : e.blocked === "repeat" ? "chặn: gọi lặp" : e.ok ? "ok" : "lỗi";
+  return (
+    <details className={`tool-ev ${status}`}>
+      <summary>
+        <code>{e.name}</code>
+        <span className="args">({fmtArgs(e.args)})</span>
+        <span className={`pill ${status}`}>{badge}</span>
+        <span className="muted">
+          {e.ms}ms{e.cost > 0 && ` · $${e.cost}`}
+        </span>
+      </summary>
+      <pre>{e.result}</pre>
+    </details>
+  );
+}
+
+function Trace({ trace }) {
+  let n = 0;
+  return (
+    <div className="steps">
+      {groupSteps(trace).map((g, i) => {
+        if (g.note) {
+          const e = g.note;
+          return (
+            <div key={i} className={`step note ${e.kind}`}>
+              {e.kind === "memory" ? (
+                <details>
+                  <summary>Truy hồi bộ nhớ dài hạn</summary>
+                  <pre>{e.recalled || "(trống)"}</pre>
+                </details>
+              ) : e.kind === "stop" ? (
+                <span>Dừng do ngân sách: {STOP_LABEL[e.reason] || e.reason}, chuyển sang tổng kết</span>
+              ) : e.kind === "tool_rejected" ? (
+                <span className="error">Provider từ chối tool call: {e.error}</span>
+              ) : (
+                <span>{e.kind}</span>
+              )}
+            </div>
+          );
+        }
+        n += 1;
+        const l = g.llm;
+        return (
+          <div key={i} className="step">
+            <div className="step-head">
+              <b>Bước {n}</b>
+              <span className="muted">
+                {l.t}s · {l.tokens} tok · ${l.cost} · {l.latency}s
+              </span>
+              {l.cum_tokens != null && (
+                <span className="muted right">
+                  tích lũy: {l.cum_tokens.toLocaleString()} tok · ${l.cum_cost}
+                </span>
+              )}
+            </div>
+            {l.content && <p className="thought">{l.content}</p>}
+            {g.tools.map((e, j) => (
+              <ToolEvent key={j} e={e} />
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -85,10 +253,11 @@ export default function AgentPage({ resume }) {
   return (
     <section>
       <MemoryPanel />
+      <ToolsPanel />
       <h2>Career agent (tự viết, không framework)</h2>
       <textarea
         rows={3}
-        placeholder="vd. Tìm 3 job remote về LLM/RAG, chấm match job tốt nhất và viết cover letter"
+        placeholder="vd. Tìm 3 job remote về LLM/RAG, chấm match job tốt nhất"
         value={request}
         onChange={(e) => setRequest(e.target.value)}
       />
@@ -102,36 +271,47 @@ export default function AgentPage({ resume }) {
       {res && (
         <>
           <div className="card">
-            <p className="muted">
-              {res.steps} bước · dừng: {res.stopped} · {res.usage.llm_calls} LLM calls · {res.usage.tokens}{" "}
-              tokens · ${res.usage.cost_usd} · {res.usage.wall_s}s · xem {res.seen_jobs} job
-            </p>
-            <pre className="letter">{res.final}</pre>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <h3 style={{ margin: 0 }}>Kết quả</h3>
+              <span className={`pill ${res.stopped === "done" ? "ok" : "blocked"}`}>
+                {STOP_LABEL[res.stopped] || res.stopped}
+              </span>
+            </div>
+            <p className="answer">{res.final}</p>
           </div>
+
           {res.shortlist.length > 0 && (
             <div className="card">
-              <h3>Shortlist</h3>
+              <h3>Shortlist ({res.shortlist.length})</h3>
               {res.shortlist.map((s) => (
                 <div key={s.job_id} className="card small">
-                  <b>
-                    {s.title} @ {s.company}
-                  </b>{" "}
-                  {s.match != null && <span className="tag">match {s.match}</span>}
-                  <span className="muted">
-                    {s.location} · {s.reason}
-                  </span>
+                  <div className="row" style={{ justifyContent: "space-between" }}>
+                    <b>
+                      {s.url ? (
+                        <a href={s.url} target="_blank" rel="noreferrer">
+                          {s.title}
+                        </a>
+                      ) : (
+                        s.title
+                      )}{" "}
+                      @ {s.company}
+                    </b>
+                    {s.match != null && <span className="tag">match {s.match}/100</span>}
+                  </div>
+                  <span className="muted">{s.location}</span>
+                  <span>{s.reason}</span>
                 </div>
               ))}
             </div>
           )}
-          {Object.entries(res.letters).map(([jid, l]) => (
-            <details key={jid} className="card">
-              <summary>Cover letter cho {jid} ({l.rounds.length} vòng review)</summary>
-              <pre className="letter">{l.final}</pre>
-            </details>
-          ))}
-          <details className="card" open>
-            <summary>Trace ({res.trace.length} sự kiện)</summary>
+
+          <ResourcePanel res={res} />
+
+          <details className="card">
+            <summary>
+              Các bước agent đã làm ({res.steps} bước, {res.trace.filter((e) => e.kind === "tool").length} lần gọi
+              tool)
+            </summary>
             <Trace trace={res.trace} />
           </details>
         </>

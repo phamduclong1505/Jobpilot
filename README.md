@@ -1,6 +1,6 @@
 # JobPilot
 
-Trợ lý tìm việc bằng AI: đọc CV, tìm tin tuyển dụng phù hợp, chấm mức độ khớp từng yêu cầu và viết cover letter.
+Trợ lý tìm việc bằng AI: đọc CV, tìm tin tuyển dụng phù hợp, và chấm mức độ khớp từng yêu cầu.
 Pipeline RAG và runtime agent được **viết từ đầu**, không dùng LangChain, LangGraph hay LlamaIndex.
 Mỗi thành phần đều được **đo bằng eval**.
 
@@ -12,7 +12,6 @@ Mỗi thành phần đều được **đo bằng eval**.
 - **Tìm việc:** hybrid search (BM25 + vector), lọc theo remote, seniority và địa điểm.
 - **Hỏi đáp có trích dẫn:** câu trả lời bắt buộc dẫn nguồn `[J#]` từ tin tuyển dụng, kèm kiểm tra trích dẫn sai.
 - **Chấm CV với job:** nhãn Good, Potential hoặc No Fit, điểm 0–100, kỹ năng khớp và kỹ năng thiếu.
-- **Cover letter:** writer viết, critic dùng model khác chấm theo rubric và bắt câu bịa, rồi writer viết lại.
 - **Agent tự chạy:** từ CV và yêu cầu, agent tự tìm, chấm, viết và lập shortlist. Agent nhớ sở thích người dùng giữa các lần chạy.
 
 ## Kiến trúc
@@ -27,7 +26,7 @@ Mỗi thành phần đều được **đo bằng eval**.
         └─ vector (numpy / pgvector)┴─ RRF ─ lọc metadata ─ gom chunk → job ─ top-k
 
  Agent (app/agent): vòng lặp ReAct
-   tools:  search_jobs · get_job · match_resume · write_cover_letter · shortlist · remember · recall_memory
+   tools:  search_jobs · get_job · match_resume · shortlist · remember · recall_memory
    kiểm soát: ngân sách (bước / token / USD / thời gian) · giới hạn từng tool · chặn gọi lặp · trace
 ```
 
@@ -38,7 +37,7 @@ lại là những phần khó tùy biến khi dùng framework:
 
 | Yêu cầu | Tự viết | Dùng framework |
 |---|---|---|
-| Ngân sách **USD** tính gộp cả các lần gọi LLM lồng trong tool (match, writer/critic) | `contextvar` dùng chung | Phải tự viết callback và lan truyền usage |
+| Ngân sách **USD** tính gộp cả các lần gọi LLM lồng trong tool (vd. match) | `contextvar` dùng chung | Phải tự viết callback và lan truyền usage |
 | Hết ngân sách vẫn trả lời (thêm một lượt tổng kết không dùng tool) | ~10 dòng | Phải bắt exception và dựng lại state |
 | Quota riêng từng tool, chặn gọi lặp y hệt | `Counter` | Phải bọc tool hoặc viết middleware |
 | Lỗi `tool_use_failed` của Groq được trả lại cho model tự sửa | Lời gọi API nằm trong tay mình | Lỗi phát sinh bên trong framework |
@@ -58,7 +57,6 @@ chờ người dùng duyệt.
 | Grounded QA | Bắt buộc trích dẫn, phát hiện trích dẫn sai, coi dữ liệu truy hồi là untrusted | [rag/answer.py](backend/app/rag/answer.py) |
 | Match CV | Dùng đúng prompt lúc fine-tune, nên model Qwen fine-tune thay thế trực tiếp được | [match.py](backend/app/match.py) |
 | Agent runtime | Tool có schema Pydantic, lỗi trả lại cho LLM tự sửa, ngân sách, loop guard | [agent/core.py](backend/app/agent/core.py) |
-| Reflection | Writer → critic (rubric + danh sách câu bịa) → viết lại, dừng khi đạt ngưỡng | [agent/reflection.py](backend/app/agent/reflection.py) |
 | Memory | Truy hồi theo cosine thay vì nhồi cả bộ nhớ vào prompt, chống trùng, lưu episode | [agent/memory.py](backend/app/agent/memory.py) |
 | LLM client | Registry model (OpenAI-compatible), theo dõi token và chi phí, structured output có retry | [llm.py](backend/app/llm.py) |
 
@@ -108,7 +106,8 @@ chủ yếu là câu tóm tắt hoặc câu trả lời bằng tiếng Việt. C
 Hai task không đạt:
 - **a01** (shortlist 3 job LLM/RAG remote): chạm timeout 180 s, phần lớn thời gian là chờ giới hạn token/phút của Groq gói free.
   Agent vẫn trả lời đúng nhờ lượt tổng kết khi hết ngân sách, nhưng chưa kịp gọi `shortlist`.
-- **a02** (chấm CV rồi viết cover letter): agent chấm xong nhưng hỏi lại người dùng thay vì tự viết cover letter.
+- **a02** (khi đó còn yêu cầu viết cover letter): agent chấm xong nhưng hỏi lại người dùng thay vì tự viết.
+  Cover letter đã bị bỏ khỏi project; a02 giờ chỉ yêu cầu chấm match, cần chạy lại eval.
 
 Chi tiết: [eval/results/agent/summary.md](eval/results/agent/summary.md).
 
@@ -148,7 +147,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) chạy cả hai lệnh
 ## API
 
 `GET /health` · `GET /api/index/stats` · `POST /api/index/ingest` · `POST /api/search` · `POST /api/ask` ·
-`POST /api/match` · `POST /api/cover-letter` · `POST /api/agent/run` · `GET /api/agent/runs[/{id}]` ·
+`POST /api/match` · `POST /api/agent/run` · `GET /api/agent/runs[/{id}]` ·
 `GET|POST|DELETE /api/memory` · `POST /api/cv/extract-text` · `POST /api/cv/parse`
 
 Mọi response đều kèm `usage`: số lần gọi LLM, token, chi phí USD. Tài liệu đầy đủ ở `/docs`.
