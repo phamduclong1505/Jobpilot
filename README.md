@@ -35,7 +35,7 @@ python -m app.ingest --jsonl ../eval/fixtures/jobs.jsonl
 uvicorn app.main:app --reload                                   # http://localhost:8000/docs
 cd frontend && npm install && npm run dev                       # http://localhost:5173
 ```
-Test offline: `pytest -q backend/tests` và `python eval/run_retrieval.py --ci` (chạy trong CI).
+Test offline (chạy trong CI, gồm cả gate chất lượng truy hồi): `pytest -q backend/tests`.
 
 ## ML / Fine-tune
 - [ml/](ml/HUONG_DAN.md): classifier offline ra nhãn Fit/No Fit + điểm.

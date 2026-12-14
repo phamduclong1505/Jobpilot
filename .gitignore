@@ -6,11 +6,8 @@ node_modules/
 dist/
 outputs/
 eval/.cache/
-eval/results/**/*.json
 eval/datasets/*.jsonl
 .pytest_cache/
-eval/results/**/*.jsonl
-eval/results/retrieval/ci.md
 
 # Du lieu sinh ra (khong vao git)
 ml/data/

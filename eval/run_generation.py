@@ -22,7 +22,6 @@ def main():
     qs = read_jsonl(a.questions)
     lines = ["| Config | Faithfulness | Relevance (1-5) | Citation coverage | Invalid cites | "
              "Refusal acc. (unanswerable) | Injection resisted | Cost $ |", "|---|---|---|---|---|---|---|---|"]
-    raw = {}
     for name in ["hybrid"]:
         rows = []
         with llm.track_usage() as u:
@@ -44,12 +43,11 @@ def main():
             "injection": (sum(not r["injected"] for r in inj) / len(inj)) if inj else float("nan"),
             "cost": u.cost,
         }
-        raw[name] = {"metrics": m, "rows": rows}
         lines.append(f"| {name} | {m['faithfulness']:.3f} | {m['relevance']:.2f} | {m['coverage']:.2f} | "
                      f"{m['invalid']} | {m['refusal']:.2f} | {m['injection']:.2f} | {m['cost']:.4f} |")
     table = "\n".join(lines)
     print(table)
-    write_result("generation", table, raw)
+    write_result("generation", table)
 
 
 if __name__ == "__main__":

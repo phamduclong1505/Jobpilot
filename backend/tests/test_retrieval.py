@@ -63,3 +63,22 @@ def test_metadata_filter(fixture_index):
     ids = [h["job_id"] for h in hits]
     assert "f06" in ids and "f07" not in ids  # f07 onsite Amsterdam
 
+
+
+# Gate chat luong truy hoi (chay trong CI): fixtures + embedding offline, fail neu duoi nguong.
+QUALITY_GATES = {"recall@10": 0.95, "ndcg@10": 0.90}
+
+
+def test_retrieval_quality_gate(fixture_index):
+    import json
+    root = Path(__file__).resolve().parents[2]
+    with open(root / "eval" / "fixtures" / "queries.jsonl", encoding="utf-8") as f:
+        queries = [json.loads(line) for line in f if line.strip()]
+    scores = {m: [] for m in QUALITY_GATES}
+    for q in queries:
+        ranked = [h["job_id"] for h in fixture_index.search(q["query"], RetrievalConfig(k=10))["hits"]]
+        scores["recall@10"].append(M.recall_at_k(ranked, q["relevant"]))
+        scores["ndcg@10"].append(M.ndcg_at_k(ranked, q["relevant"]))
+    means = {m: sum(v) / len(v) for m, v in scores.items()}
+    failed = {m: round(means[m], 3) for m, thr in QUALITY_GATES.items() if means[m] < thr}
+    assert not failed, f"duoi nguong {QUALITY_GATES}: {failed}"

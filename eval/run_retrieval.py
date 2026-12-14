@@ -1,17 +1,16 @@
-"""Eval truy hoi cho pipeline hybrid (BM25 + vector + RRF). Hai che do:
+"""Eval truy hoi cho pipeline hybrid (BM25 + vector + RRF) tren du lieu that:
+DB cua app + eval/datasets/retrieval_synth.jsonl.
 
-    python eval/run_retrieval.py        # du lieu that: DB cua app + eval/datasets/retrieval_synth.jsonl
-    python eval/run_retrieval.py --ci   # CI: fixtures, embedding offline, fail neu duoi nguong
+    python eval/run_retrieval.py
+
+Gate chat luong cho CI nam o backend/tests/test_retrieval.py (test_retrieval_quality_gate).
 """
-import argparse
 import statistics
-import sys
 import time
 
-from lib.common import EVAL, FIXTURES, read_jsonl, setup, write_result
+from lib.common import EVAL, read_jsonl, setup, write_result
 
 METRICS = ["recall@10", "mrr", "ndcg@10"]
-CI_GATES = {"ndcg@10": 0.90, "recall@10": 0.95}
 
 
 def evaluate(queries: list[dict], k: int = 10) -> dict:
@@ -33,16 +32,8 @@ def evaluate(queries: list[dict], k: int = 10) -> dict:
 
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--ci", action="store_true", help="fixtures + embedding offline + nguong chat luong")
-    ci = p.parse_args().ci
-
-    if ci:
-        setup("fixtures", offline=True)
-        queries, variant = read_jsonl(FIXTURES / "queries.jsonl"), "ci"
-    else:
-        setup("main")
-        queries, variant = read_jsonl(EVAL / "datasets" / "retrieval_synth.jsonl"), "summary"
+    setup("main")
+    queries = read_jsonl(EVAL / "datasets" / "retrieval_synth.jsonl")
 
     from app.rag.retriever import get_index
     stats = get_index().stats()
@@ -55,13 +46,7 @@ def main():
         "| " + " | ".join(f"{r[m]:.3f}" for m in METRICS) + f" | {r['latency_ms']:.0f} |",
     ])
     print(table)
-    write_result("retrieval", table, {"index": stats, **r}, variant)
-
-    if ci:
-        failed = [m for m, thr in CI_GATES.items() if r[m] < thr]
-        for m, thr in CI_GATES.items():
-            print(f"[gate] {m}={r[m]:.3f} >= {thr} ... {'FAIL' if m in failed else 'PASS'}")
-        sys.exit(1 if failed else 0)
+    write_result("retrieval", table)
 
 
 if __name__ == "__main__":

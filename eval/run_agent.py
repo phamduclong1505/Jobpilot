@@ -47,7 +47,6 @@ def main():
     lines = [f"Model: `{model}` · {len(tasks)} tasks × {a.repeat}", "",
              "| Mode | Success | Checks passed | Avg steps | Avg tokens | Avg cost $ | Avg time s |",
              "|---|---|---|---|---|---|---|"]
-    raw = {}
     for mode in ["react"]:
         runs = []
         for t in tasks:
@@ -69,13 +68,12 @@ def main():
         passed = sum(sum(r["checks"].values()) for r in runs)
         u = [r["usage"] for r in runs if r["usage"]]
         avg = lambda key: statistics.mean(x.get(key, 0) for x in u) if u else 0  # noqa: E731
-        raw[mode] = runs
         lines.append(f"| {mode} | {sum(r['success'] for r in runs)}/{len(runs)} | {passed}/{n_checks} | "
                      f"{statistics.mean(r['steps'] for r in runs):.1f} | {avg('tokens'):.0f} | "
                      f"{avg('cost_usd'):.4f} | {avg('wall_s'):.1f} |")
     table = "\n".join(lines)
     print("\n" + table)
-    write_result("agent", table, raw)
+    write_result("agent", table)
 
 
 if __name__ == "__main__":

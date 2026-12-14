@@ -1,4 +1,4 @@
-"""Pipeline truy hoi tin tuyen dung (1 pipeline co dinh, tot nhat theo eval/results/retrieval/summary.md):
+"""Pipeline truy hoi tin tuyen dung (1 pipeline co dinh, tot nhat theo eval/README.md):
 
 query --+--> BM25 (chunk)   --+
         +--> vector (chunk) --+--> RRF --> loc metadata --> gom chunk -> job --> top-k

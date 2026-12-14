@@ -1,7 +1,7 @@
 name: ci
 on: [push, pull_request]
 jobs:
-  test-and-eval:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -11,12 +11,5 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r backend/requirements-dev.txt
-      - name: Unit tests (fake LLM, offline embeddings)
+      - name: Unit tests + retrieval quality gate (fake LLM, offline embeddings)
         run: pytest -q backend/tests
-      - name: Retrieval regression gate (fixtures, offline)
-        run: python eval/run_retrieval.py --ci
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: retrieval-eval
-          path: eval/results/

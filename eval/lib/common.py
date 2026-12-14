@@ -2,12 +2,13 @@
 import json
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 EVAL = ROOT / "eval"
 FIXTURES = EVAL / "fixtures"
-RESULTS = EVAL / "results"
+README = EVAL / "README.md"
 
 
 def setup(corpus: str = "fixtures", offline: bool = False):
@@ -35,11 +36,13 @@ def read_jsonl(path) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
-def write_result(eval_name: str, markdown: str, raw: dict | list | None = None, variant: str = "summary"):
-    """Ghi results/<eval_name>/<variant>.md (bang tom tat, co trong git) va <variant>.json (chi tiet, khong vao git)."""
-    out = RESULTS / eval_name
-    out.mkdir(parents=True, exist_ok=True)
-    (out / f"{variant}.md").write_text(markdown + "\n", encoding="utf-8")
-    if raw is not None:
-        (out / f"{variant}.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1, default=str),
-                                             encoding="utf-8")
+def write_result(eval_name: str, markdown: str):
+    """Ghi bang ket qua vao eval/README.md, thay doan giua <!-- results:<eval_name> --> va <!-- /results:<eval_name> -->."""
+    start, end = f"<!-- results:{eval_name} -->", f"<!-- /results:{eval_name} -->"
+    text = README.read_text(encoding="utf-8")
+    if start not in text or end not in text:
+        raise SystemExit(f"README thieu marker {start} ... {end}")
+    body = f"Chạy ngày {date.today():%d/%m/%Y}.\n\n{markdown.strip()}"
+    head, rest = text.split(start, 1)
+    README.write_text(f"{head}{start}\n{body}\n{end}{rest.split(end, 1)[1]}", encoding="utf-8")
+    print(f"-> eval/README.md (results:{eval_name})")
