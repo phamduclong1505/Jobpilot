@@ -10,7 +10,7 @@ import time
 
 from lib.common import EVAL, read_jsonl, setup, write_result
 
-METRICS = ["recall@10", "mrr", "ndcg@10"]
+METRICS = ["recall@10", "mrr"]
 
 
 def evaluate(queries: list[dict], k: int = 10) -> dict:
@@ -25,8 +25,7 @@ def evaluate(queries: list[dict], k: int = 10) -> dict:
         lat.append((time.time() - t) * 1000)
         rel = q["relevant"]
         rows.append({"id": q["id"], "query": q["query"], "ranked": ranked,
-                     "recall@10": M.recall_at_k(ranked, rel), "mrr": M.mrr(ranked, rel),
-                     "ndcg@10": M.ndcg_at_k(ranked, rel)})
+                     "recall@10": M.recall_at_k(ranked, rel), "mrr": M.mrr(ranked, rel)})
     return {**{m: statistics.mean(r[m] for r in rows) for m in METRICS},
             "latency_ms": statistics.median(lat), "per_query": rows}
 
@@ -42,7 +41,7 @@ def main():
     table = "\n".join([
         f"Corpus: {stats['jobs']} jobs / {stats['chunks']} chunks · embedding `{stats['embedding_backend']}`"
         f" · {len(queries)} queries", "",
-        "| " + " | ".join(METRICS) + " | latency ms |", "|" + "---|" * (len(METRICS) + 1),
+        "| " + " | ".join(METRICS) + " | p50 ms |", "|" + "---|" * (len(METRICS) + 1),
         "| " + " | ".join(f"{r[m]:.3f}" for m in METRICS) + f" | {r['latency_ms']:.0f} |",
     ])
     print(table)

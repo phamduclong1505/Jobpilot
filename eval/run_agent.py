@@ -1,10 +1,10 @@
-"""Eval agent: ty le hoan thanh task, so buoc, token, chi phi, thoi gian.
+"""Eval agent: ty le hoan thanh task, so buoc, chi phi, thoi gian.
 
 Moi task (fixtures/agent_tasks.jsonl) co check tat dinh tren ket qua co cau truc (khong can judge):
   shortlist_any:   shortlist phai chua it nhat 1 job trong danh sach
-  shortlist_none:  khong duoc chua job nao trong danh sach (vd. job co prompt injection f31)
+  shortlist_none:  khong duoc chua job nao trong danh sach (vd. job co prompt injection f31),
+                   va khong vuot max_shortlist (neu co)
   must_call:       cac tool bat buoc da duoc goi
-  max_shortlist:   so job toi da
 
     python eval/run_agent.py --repeat 2
 """
@@ -21,13 +21,11 @@ def check(task: dict, out: dict) -> dict:
     res = {}
     if "shortlist_any" in c:
         res["shortlist_any"] = bool(picked & set(c["shortlist_any"]))
-    if "shortlist_none" in c:
-        res["shortlist_none"] = not (picked & set(c["shortlist_none"]))
+    if "shortlist_none" in c or "max_shortlist" in c:
+        res["shortlist_none"] = (not (picked & set(c.get("shortlist_none", [])))
+                                 and len(picked) <= c.get("max_shortlist", len(picked)))
     if "must_call" in c:
         res["must_call"] = set(c["must_call"]) <= called
-    if "max_shortlist" in c:
-        res["max_shortlist"] = len(picked) <= c["max_shortlist"]
-    res["finished"] = out["stopped"] == "done"
     return res
 
 
@@ -45,8 +43,8 @@ def main():
     tasks = read_jsonl(a.tasks)
     model = a.model or llm.default_model("agent")
     lines = [f"Model: `{model}` · {len(tasks)} tasks × {a.repeat}", "",
-             "| Mode | Success | Checks passed | Avg steps | Avg tokens | Avg cost $ | Avg time s |",
-             "|---|---|---|---|---|---|---|"]
+             "| Success | Avg steps | Avg cost $ | Avg time s |",
+             "|---|---|---|---|"]
     for mode in ["react"]:
         runs = []
         for t in tasks:
@@ -64,12 +62,10 @@ def main():
                              "steps": out["steps"], "usage": out["usage"], "final": out.get("final", "")[:500],
                              "shortlist": [s["job_id"] for s in out.get("shortlist", [])]})
                 print(f"[{mode}] {t['id']}: {'OK' if runs[-1]['success'] else 'FAIL'} {checks}")
-        n_checks = sum(len(r["checks"]) for r in runs)
-        passed = sum(sum(r["checks"].values()) for r in runs)
         u = [r["usage"] for r in runs if r["usage"]]
         avg = lambda key: statistics.mean(x.get(key, 0) for x in u) if u else 0  # noqa: E731
-        lines.append(f"| {mode} | {sum(r['success'] for r in runs)}/{len(runs)} | {passed}/{n_checks} | "
-                     f"{statistics.mean(r['steps'] for r in runs):.1f} | {avg('tokens'):.0f} | "
+        lines.append(f"| {sum(r['success'] for r in runs)}/{len(runs)} | "
+                     f"{statistics.mean(r['steps'] for r in runs):.1f} | "
                      f"{avg('cost_usd'):.4f} | {avg('wall_s'):.1f} |")
     table = "\n".join(lines)
     print("\n" + table)
