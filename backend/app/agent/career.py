@@ -18,7 +18,8 @@ SYSTEM = """You are JobPilot, a job-search agent working over an indexed corpus 
 Tools give you: search (hybrid retrieval), job details, resume-vs-job matching, memory.
 Guidelines:
 - Use RELEVANT MEMORY and the request for constraints (location, remote, seniority, stack).
-- search_jobs with short English keyword queries; try 1-3 different queries if results are weak.
+- You have only 3 tool turns: (1) search_jobs ONCE, (2) match_resume on the best job, (3) shortlist.
+- search_jobs exactly once, with one short English keyword query; do not search again.
 - match_resume can be called ONCE per run: use it only on the single best candidate job.
 - Call shortlist with the final picks (job ids from tool results only) and a one-sentence reason each.
 - If the user states a durable preference, call remember.
@@ -31,7 +32,7 @@ class SearchArgs(BaseModel):
     remote: bool | None = None
     seniority: list[Literal["intern", "junior", "mid", "senior", "lead"]] | None = None
     location: str | None = None
-    k: int = Field(8, description="Number of jobs, 1-20")
+    k: int = Field(3, description="Number of jobs, 1-20")
 
     @field_validator("k")
     @classmethod
@@ -76,13 +77,13 @@ def build_tools(resume: str, state: dict) -> list[Tool]:
             state["seen"].add(h["job_id"])
         return [{"job_id": h["job_id"], "title": h["title"], "company": h["company"],
                  "location": h["location"], "seniority": h["seniority"] or "?",
-                 "snippet": (h["chunks"][1]["text"] if len(h["chunks"]) > 1 else h["chunks"][0]["text"])[:220]}
+                 "snippet": (h["chunks"][1]["text"] if len(h["chunks"]) > 1 else h["chunks"][0]["text"])[:160]}
                 for h in hits]
 
     def get_job(a: JobIdArgs):
         j = _job(a.job_id)
         return {"job_id": j.id, "title": j.title, "company": j.company, "location": j.location,
-                "remote": j.remote, "tags": json.loads(j.tags), "url": j.url, "description": j.description[:3000]}
+                "remote": j.remote, "tags": json.loads(j.tags), "url": j.url, "description": j.description[:1500]}
 
     def match_resume(a: JobIdArgs):
         j = _job(a.job_id)
@@ -111,7 +112,7 @@ def build_tools(resume: str, state: dict) -> list[Tool]:
 
     return [
         Tool("search_jobs", "Hybrid search (BM25+vector) over indexed job postings, with optional filters.",
-             SearchArgs, search_jobs, max_calls=6),
+             SearchArgs, search_jobs, max_calls=1),
         Tool("get_job", "Full details of one job posting.", JobIdArgs, get_job, max_calls=10),
         Tool("match_resume", "Requirement-by-requirement resume match for a job (costly).",
              JobIdArgs, match_resume, max_calls=1),
@@ -129,7 +130,7 @@ def run(resume: str, request: str, model: str, budget: Budget | None = None) -> 
     with ctx.scope():
         mem = memory.block(f"{request}\n{resume[:500]}")
         ctx.event("memory", recalled=mem)
-        user = f"{mem}\n\nUSER REQUEST: {request or '(find suitable jobs)'}\n\nRESUME:\n{resume[:4000]}"
+        user = f"{mem}\n\nUSER REQUEST: {request or '(find suitable jobs)'}\n\nRESUME:\n{resume[:2500]}"
         res = run_react(ctx, SYSTEM, user, tools)
     # episodic memory: tom tat lan chay de lan sau agent biet da lam gi
     if state["shortlist"]:

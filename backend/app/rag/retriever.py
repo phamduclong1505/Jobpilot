@@ -38,7 +38,8 @@ class Index:
         self.store: NumpyStore | PgVectorStore = NumpyStore()
         if self.chunks:
             ids = [c.id for c in self.chunks]
-            vecs, self.backend = embed([c.ctx for c in self.chunks])
+            # het quota -> fallback ngay, khong chan 2 phut luc dung index
+            vecs, self.backend = embed([c.ctx for c in self.chunks], wait=False)
             if IS_POSTGRES:
                 self.store = PgVectorStore(vecs.shape[1])
             self.store.build(ids, vecs)
@@ -66,7 +67,10 @@ class Index:
     def vector_rank(self, texts: list[str], k: int, allowed) -> list[list[int]]:
         if not self.chunks:
             return [[] for _ in texts]
-        qv, _ = embed(texts, backend=self.backend)  # cung khong gian voi index
+        try:  # cung khong gian voi index; bi gioi han/loi -> bo qua vector, chi dung BM25
+            qv, _ = embed(texts, backend=self.backend, wait=False)
+        except Exception:
+            return [[] for _ in texts]
         return [[cid for cid, _ in self.store.search(v, k, allowed)] for v in qv]
 
     # ---------- pipeline ----------

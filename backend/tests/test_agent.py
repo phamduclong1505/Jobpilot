@@ -21,7 +21,7 @@ def _tools(log):
 def test_react_calls_tool_then_answers(fake_llm):
     fake = fake_llm([tool_call("add", {"a": 2, "b": 3}), "The sum is 5"])
     log = []
-    ctx = RunContext(model="groq-gpt-oss")
+    ctx = RunContext(model="groq-gpt-oss", budget=Budget(max_steps=12))
     with ctx.scope():
         res = run_react(ctx, "sys", "add 2 and 3", _tools(log))
     assert res.final == "The sum is 5" and res.stopped == "done"
@@ -34,7 +34,7 @@ def test_react_calls_tool_then_answers(fake_llm):
 def test_invalid_args_are_returned_for_self_correction(fake_llm):
     fake = fake_llm([tool_call("add", {"a": "two"}), tool_call("add", {"a": 2, "b": 2}, "c2"), "4"])
     log = []
-    ctx = RunContext(model="groq-gpt-oss")
+    ctx = RunContext(model="groq-gpt-oss", budget=Budget(max_steps=12))
     with ctx.scope():
         res = run_react(ctx, "sys", "q", _tools(log))
     assert res.final == "4" and log == [(2, 2)]
@@ -46,7 +46,7 @@ def test_unknown_tool_and_loop_guard(fake_llm):
     same = {"a": 1, "b": 1}
     fake_llm([tool_call("nope", {}), *[tool_call("add", same, f"c{i}") for i in range(3)], "ok"])
     log = []
-    ctx = RunContext(model="groq-gpt-oss")
+    ctx = RunContext(model="groq-gpt-oss", budget=Budget(max_steps=12))
     with ctx.scope():
         res = run_react(ctx, "sys", "q", _tools(log))
     oks = [e["ok"] for e in ctx.trace if e["kind"] == "tool"]
@@ -59,7 +59,7 @@ def test_unknown_tool_and_loop_guard(fake_llm):
 
 def test_call_limit_is_counted_as_blocked(fake_llm):
     fake_llm([*[tool_call("add", {"a": i, "b": 0}, f"c{i}") for i in range(4)], "done"])
-    ctx = RunContext(model="groq-gpt-oss")
+    ctx = RunContext(model="groq-gpt-oss", budget=Budget(max_steps=12))
     with ctx.scope():
         res = run_react(ctx, "sys", "q", _tools([]))
     assert res.tool_stats["add"] == {"calls": 3, "failed": 0, "blocked": 1}
@@ -77,7 +77,7 @@ def test_budget_stops_and_summarizes(fake_llm):
 
 def test_cost_budget(fake_llm):
     fake_llm([tool_call("add", {"a": i, "b": 1}, f"c{i}") for i in range(10)] + ["final"])
-    ctx = RunContext(model="groq-gpt-oss", budget=Budget(max_cost_usd=0.0025))
+    ctx = RunContext(model="groq-gpt-oss", budget=Budget(max_steps=12, max_cost_usd=0.0025))
     with ctx.scope():
         res = run_react(ctx, "sys", "q", _tools([]))
     assert res.stopped == "max_cost"
@@ -123,7 +123,7 @@ def test_career_agent_end_to_end(fake_llm, fixture_index):
         tool_call("shortlist", {"items": [{"job_id": "f04", "reason": "RAG work"}]}, "c3"),
         "Shortlisted LLM Application Engineer @ Promptly",
     ])
-    out = career.run("Python RAG engineer", "remote RAG jobs", "groq-gpt-oss")
+    out = career.run("Python RAG engineer", "remote RAG jobs", "groq-gpt-oss", Budget(max_steps=12))
     assert out["stopped"] == "done"
     assert [s["job_id"] for s in out["shortlist"]] == ["f04"]
     assert [e["ok"] for e in out["trace"] if e["kind"] == "tool"] == [True, False, True]

@@ -44,7 +44,7 @@ class Tool:
 
 @dataclass
 class Budget:
-    max_steps: int = 12
+    max_steps: int = 3
     max_tokens: int = 80_000
     max_cost_usd: float = 0.05
     timeout_s: float = 180

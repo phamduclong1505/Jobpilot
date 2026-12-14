@@ -38,7 +38,7 @@ def _local_embed(texts: list[str]) -> np.ndarray:
     return _normalize(out)
 
 
-def _remote_embed(texts: list[str]) -> np.ndarray:
+def _remote_embed(texts: list[str], wait: bool = True) -> np.ndarray:
     key = os.getenv(EMBED_API_KEY_ENV, "")
     if not key:
         raise RuntimeError("no embedding key")
@@ -49,7 +49,7 @@ def _remote_embed(texts: list[str]) -> np.ndarray:
             resp = client.embeddings.create(model=EMBED_MODEL, input=texts)
             return _normalize(np.asarray([d.embedding for d in resp.data], dtype=np.float32))
         except RateLimitError:
-            if attempt == 2:
+            if attempt == 2 or not wait:  # query luc tim kiem: khong cho 61s, de caller fallback
                 raise
             log.info("embedding rate-limited, waiting 61s (%d texts)", len(texts))
             time.sleep(61)
@@ -62,7 +62,7 @@ def active_backend() -> str:
     return EMBED_MODEL
 
 
-def embed(texts: list[str], backend: str | None = None) -> tuple[np.ndarray, str]:
+def embed(texts: list[str], backend: str | None = None, wait: bool = True) -> tuple[np.ndarray, str]:
     """Tra ve (ma tran [n, d] da chuan hoa, backend). Ca batch dung chung 1 backend."""
     backends = [backend] if backend else list(dict.fromkeys([active_backend(), LOCAL]))
     for be in backends:
@@ -80,7 +80,7 @@ def embed(texts: list[str], backend: str | None = None) -> tuple[np.ndarray, str
             try:
                 for b in range(0, len(uniq), EMBED_BATCH):  # commit tung dot: restart khong mat tien do
                     part = uniq[b:b + EMBED_BATCH]
-                    for t, v in zip(part, _remote_embed(part)):
+                    for t, v in zip(part, _remote_embed(part, wait)):
                         k = hashlib.sha256(f"{be}|{t}".encode()).hexdigest()
                         cached[k] = json.dumps([round(float(x), 6) for x in v])
                         s.merge(EmbeddingCache(key=k, vector=cached[k]))
