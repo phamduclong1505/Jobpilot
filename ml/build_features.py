@@ -1,18 +1,16 @@
-"""Tao bang features cho classifier MATCH (KHONG train model). Theo ml/HUONG_DAN.md.
+"""Tao bang 8 features offline cho classifier MATCH (train: ml/train.py). Theo ml/HUONG_DAN.md.
 
     python ml/prepare_data.py        # neu chua co ml/data/
     python ml/build_features.py
 
 Luong:
 1. Doc ml/data/{train,val,test}.jsonl (da lam sach, chia theo CV; ml/HUONG_DAN.md).
-2. Vocab skill gom tu muc Skills cua CV tap TRAIN (khong nhin val/test).
+2. Vocab skill gom tu muc Skills cua CV tap TRAIN (khong nhin val/test) -> ml/data/features/skill_vocab.json.
 3. Embedding moi cau CV/JD bang bge-small (onnxruntime, CPU). Cache: ml/data/cache/emb_bge_small.npz
    (lan dau ~10 phut, sau do vai giay).
 4. Tinh features (logic: backend/app/match_features.py, dung chung voi backend) cho moi cap
    -> ml/data/features/{train,val,test}.csv (khong vao git, sinh lai duoc).
-
-Hien moi co bo features KHONG can LLM (buoc 2 cua de xuat). Features tu LLM trich xuat (buoc 3) se them vao day.
-Chi train model khi bo features da du.
+Khong goi LLM.
 """
 import csv
 import json
@@ -71,6 +69,8 @@ def main():
 
     vocab = build_skill_vocab(sorted({r["resume"] for r in splits["train"]}))
     print(f"Skill vocab (tu CV tap train): {len(vocab)} cụm", flush=True)
+    FEATURES.mkdir(parents=True, exist_ok=True)
+    (FEATURES / "skill_vocab.json").write_text(json.dumps(sorted(vocab), ensure_ascii=False), encoding="utf-8")
 
     cache_path = default_cache_path()
     emb = Embedder(load_cache(cache_path))

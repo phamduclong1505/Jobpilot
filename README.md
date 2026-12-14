@@ -11,7 +11,7 @@ Mỗi thành phần đều được **đo bằng eval**.
 
 - **Tìm việc:** hybrid search (BM25 + vector), lọc theo remote, seniority và địa điểm.
 - **Hỏi đáp có trích dẫn:** câu trả lời bắt buộc dẫn nguồn `[J#]` từ tin tuyển dụng, kèm kiểm tra trích dẫn sai.
-- **Chấm CV với job:** nhãn Good, Potential hoặc No Fit, điểm 0–100, kỹ năng khớp và kỹ năng thiếu.
+- **Chấm CV với job:** nhãn Fit hoặc No Fit, điểm 0–100, kỹ năng khớp và kỹ năng thiếu.
 - **Agent tự chạy:** từ CV và yêu cầu, agent tự tìm, chấm, viết và lập shortlist. Agent nhớ sở thích người dùng giữa các lần chạy.
 
 ## Kiến trúc
@@ -154,14 +154,14 @@ Mọi response đều kèm `usage`: số lần gọi LLM, token, chi phí USD. T
 
 ## Fine-tune
 
-Hướng mới của Match: một classifier ML quyết định nhãn và điểm (đang làm, xem [ml/HUONG_DAN.md](ml/HUONG_DAN.md)), một LLM fine-tune chỉ viết lời giải thích cho nhãn đó. Trong lúc chưa có classifier, app gọi LLM một lần để ra cả nhãn lẫn giải thích.
+Hướng mới của Match: một classifier ML chạy offline quyết định nhãn và điểm (đang làm, xem [ml/HUONG_DAN.md](ml/HUONG_DAN.md)), một LLM fine-tune chỉ viết lời giải thích cho nhãn đó. Trong lúc chưa có classifier, app gọi LLM một lần để ra cả nhãn lẫn giải thích.
 
 ```
 ml/                        Classifier Match (nhãn + điểm) — xem ml/HUONG_DAN.md, ml/TIEN_DO_ML.md
-├── data/                  (không vào git) train/val/test, cache/, features/, extracted/
+├── data/                  (không vào git) train/val/test, cache/, features/, model/
 ├── prepare_data.py        Làm sạch, bỏ trùng, chia theo CV 70/15/15 → ml/data/train, val, test
-├── extract_docs.py        LLM trích xuất CV/JD → ml/data/extracted/
-└── build_features.py      → ml/data/features/
+├── build_features.py      8 features offline (embedding, regex, skill) → ml/data/features/
+└── train.py               LightGBM nhị phân Fit / No Fit (kiểu scikit-learn) → ml/data/model/
 llm/                       LLM fine-tune viết giải thích — xem llm/HUONG_DAN.md, llm/TIEN_DO_LLM.md
 ├── data/                  (không vào git) train/val/test, cache/teacher.jsonl
 ├── prepare_data.py        Làm sạch, chia theo CV, teacher viết skills + reason → llm/data/train, val, test

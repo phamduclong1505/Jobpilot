@@ -99,11 +99,11 @@ def test_citation_check():
 def test_match_single_llm_call(fake_llm):
     from app import prompts
     from app.match import match
-    fake = fake_llm(['{"label": "Potential Fit", "score": 62, "matched_skills": ["Go"],'
+    fake = fake_llm(['{"label": "Fit", "score": 62, "matched_skills": ["Go"],'
                      ' "missing_skills": ["Kubernetes"], "reason": "ok"}'])
     res = match("cv", "jd")
     assert fake.calls[0]["messages"][0]["content"] == prompts.MATCH_SYSTEM
-    assert res == {"label": "Potential Fit", "score": 62, "matched_skills": ["Go"],
+    assert res == {"label": "Fit", "score": 62, "matched_skills": ["Go"],
                    "missing_skills": ["Kubernetes"], "summary": "ok"}
 
 
@@ -111,7 +111,7 @@ def test_match_sanitizes_bad_output(fake_llm):
     from app.match import match
     fake_llm(['{"label": "Great", "score": 150}'])
     res = match("cv", "jd")
-    assert res["score"] == 100 and res["label"] == "Good Fit" and res["missing_skills"] == []
+    assert res["score"] == 100 and res["label"] == "Fit" and res["missing_skills"] == []
 
 
 def test_career_agent_end_to_end(fake_llm, fixture_index):

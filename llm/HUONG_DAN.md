@@ -7,7 +7,7 @@ Tiến độ: [TIEN_DO_LLM.md](TIEN_DO_LLM.md).
 Tính năng Match chạy 2 bước:
 
 1. **Classifier ML** (đang làm theo `ml/HUONG_DAN.md`, dữ liệu `ml/data/`) quyết định nhãn
-   `Good Fit` / `Potential Fit` / `No Fit` và điểm.
+   `Fit` / `No Fit` và điểm.
 2. **LLM fine-tune** (Qwen2.5-1.5B + QLoRA) nhận CV + JD + nhãn đã quyết định, và chỉ viết phần giải thích:
    `matched_skills`, `missing_skills`, `reason`. LLM không được đổi nhãn.
 
@@ -28,7 +28,7 @@ python llm/prepare_data.py --teacher gemini-flash --sleep 7
 | Dataset | `cnamuangtoun/resume-job-description-fit` (Hugging Face) |
 | Cột | `resume_text`, `job_description_text`, `label` |
 | Quy mô | 8000 cặp CV–JD, nhưng chỉ có **643 CV** và **351 JD** khác nhau |
-| Nhãn | 3 lớp, khoảng 50% `No Fit`, 25% `Potential Fit`, 25% `Good Fit` |
+| Nhãn | 3 lớp, khoảng 50% `No Fit`, 25% `Potential Fit`, 25% `Good Fit`. Bỏ trùng và chia tập theo 3 nhãn gốc (giống `ml/`), sau đó gộp `Good Fit` + `Potential Fit` thành **`Fit`**: dữ liệu fine-tune chỉ có `Fit` / `No Fit` |
 
 Vì mỗi CV xuất hiện trong nhiều cặp, số mẫu thực sự độc lập chỉ gần với 643. Điều này quyết định cách chia ở mục 4.
 
@@ -106,7 +106,7 @@ LLM chỉ lấy một phần vì mỗi mẫu tốn một lần gọi teacher và
 - `messages`: system = `prompts.EXPLAIN_SYSTEM`; user = CV + JD (đã làm sạch, cắt 4000 ký tự) + nhãn gốc;
   assistant = JSON `{matched_skills, missing_skills, reason}` do **teacher** viết
   (`gemini-flash` hoặc `groq-gpt-oss`, xem `backend/app/llm.py`).
-- `gold_label`, `key` (giống `key` bên ML).
+- `gold_label` (`Fit` / `No Fit`), `key` (giống `key` bên ML).
 
 **Gọi teacher**
 - Mọi đáp án teacher được lưu theo `key` vào `llm/data/cache/teacher.jsonl` và không bao giờ gọi lại.

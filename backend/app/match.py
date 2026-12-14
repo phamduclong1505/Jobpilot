@@ -7,11 +7,12 @@ Van ban duoc lam sach giong luc tao du lieu train (app/text_clean.py).
 from . import llm, prompts
 from .text_clean import clean_text
 
-LABELS = ("Good Fit", "Potential Fit", "No Fit")
+LABELS = ("Fit", "No Fit")
+_LEGACY = {"Good Fit": "Fit", "Potential Fit": "Fit"}  # LLM doi khi van tra nhan 3 lop cu
 
 
 def _label_of(score: int) -> str:
-    return "Good Fit" if score >= 70 else "Potential Fit" if score >= 45 else "No Fit"
+    return "Fit" if score >= 50 else "No Fit"
 
 
 def _str_list(x) -> list[str]:
@@ -33,6 +34,7 @@ def match(resume: str, jd: str, model: str | None = None) -> dict:
     except (TypeError, ValueError):
         score = 0
     label = data.get("label")
+    label = _LEGACY.get(label, label)
     if label not in LABELS:
         label = _label_of(score)
     return {"label": label, "score": score, **_explanation(data)}

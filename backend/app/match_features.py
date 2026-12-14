@@ -1,14 +1,12 @@
-"""Features so sanh cap CV-JD cho classifier nhan MATCH (buoc 2 cua ml/HUONG_DAN.md:
-KHONG goi LLM). Dung chung giua luc tao features (ml/build_features.py) va luc chay that, de hai ben
-tinh features giong het nhau.
+"""8 features so sanh cap CV-JD cho classifier nhan MATCH (ml/HUONG_DAN.md muc 2), chay offline hoan toan
+(KHONG goi LLM). Dung chung giua luc tao features (ml/build_features.py) va luc chay that.
 
 Dau vao: van ban da lam sach (app/text_clean.py).
 - Embedding: bge-small-en-v1.5 chay bang onnxruntime (CPU), cache theo hash van ban.
 - Skill: do bang danh sach skill (vocab) gom tu muc Skills cua CV trong tap train (build_skill_vocab).
-- So nam kinh nghiem (CV: cong cac khoang ngay thang; JD: "N+ years"), cap bac va hoc van: regex / tu khoa.
+- So nam kinh nghiem (CV: cong cac khoang ngay thang; JD: "N+ years"): regex.
 """
 import hashlib
-import math
 import re
 from collections import Counter
 from functools import lru_cache
@@ -21,29 +19,18 @@ from .text_clean import HEADERS
 EMB_MODEL = "BAAI/bge-small-en-v1.5"
 
 FEATURE_NAMES = [
-    # A. tuong dong ngu nghia (embedding)
+    # tuong dong ngu nghia (embedding)
     "emb_cos_full",      # cosine giua embedding trung binh cac cau CV va cau JD
     "sent_cover_mean",   # trung binh, tren tung cau JD, cosine lon nhat voi 1 cau CV
-    "sent_cover_p25",    # phan vi 25 cua cac gia tri tren (yeu cau "kem khop nhat")
     "sent_cover_frac",   # ti le cau JD co cau CV khop (cosine >= SENT_MATCH)
-    # B. skill (do bang vocab)
+    # skill (do bang vocab)
     "skill_cover",       # so skill cua JD co trong CV / so skill cua JD
-    "skill_missing",     # log(1 + so skill cua JD ma CV thieu)
-    "jd_n_skills",       # log(1 + so skill cua JD)
     "skill_jaccard",     # Jaccard giua skill CV va skill JD
-    # C. kinh nghiem, cap bac, hoc van
+    # kinh nghiem
     "cv_years",          # so nam kinh nghiem cua CV (cat 0..40)
-    "has_min_years",     # 1 neu JD yeu cau so nam
     "years_gap",         # cv_years - min_years, cat [-10, 10] (0 neu JD khong yeu cau)
-    "years_short",       # 1 neu cv_years < min_years
-    "seniority_gap",     # cap bac CV - cap bac JD (0 intern .. 4 lead/manager)
-    "over_qualified",    # 1 neu seniority_gap >= 2
-    "edu_gap",           # hoc van CV - hoc van toi thieu cua JD (0 neu JD khong yeu cau)
-    "edu_short",         # 1 neu hoc van CV < yeu cau
-    # D. tu vung va do dai
+    # tu vung
     "word_overlap",      # ti le tu (khac nhau) cua JD co trong CV
-    "cv_len",            # log so tu CV
-    "jd_len",            # log so tu JD
 ]
 SENT_MATCH = 0.75  # nguong khoi dau, chinh tren val
 
@@ -156,7 +143,7 @@ def skills_in(text: str, vocab: set[str], max_words: int = 4) -> set[str]:
     return grams & vocab
 
 
-# ---------------- nam kinh nghiem, cap bac, hoc van ----------------
+# ---------------- nam kinh nghiem ----------------
 
 DATE = r"(?:(\d{1,2})/)?((?:19|20)\d{2})"
 RANGE_RE = re.compile(DATE + r"\s*(?:to|-|–|until)\s*(?:" + DATE + r"|(present|current|now|date))", re.I)
@@ -197,31 +184,6 @@ def jd_min_years(jd: str) -> float | None:
     return float(min(vals)) if vals else None
 
 
-SENIORITY = [  # (cap, tu khoa); lay cap cao nhat tim thay
-    (0, r"\bintern(ship)?\b|\btrainee\b"),
-    (1, r"\bjunior\b|\bjr\.?\b|\bentry[- ]level\b|\bgraduate\b"),
-    (3, r"\bsenior\b|\bsr\.?\b|\bexpert\b"),
-    (4, r"\blead\b|\bmanager\b|\bprincipal\b|\bhead of\b|\bdirector\b|\bvp\b|\bvice president\b|\bchief\b"),
-]
-
-
-def seniority(text: str) -> int:
-    lv = [lv for lv, pat in SENIORITY if re.search(pat, text, re.I)]
-    return max(lv) if lv else 2  # khong thay tu khoa -> mid
-
-
-EDU = [
-    (4, r"\bph\.?d\b|\bdoctorate\b|\bdoctoral\b"),
-    (3, r"\bmaster'?s?\b|\bmba\b|\bm\.s\.?\b|\bm\.sc\b|\bm\.a\.?\b"),
-    (2, r"\bbachelor'?s?\b|\bb\.s\.?\b|\bb\.sc\b|\bb\.a\.?\b|\bb\.e\.?\b|\bb\.tech\b|\bundergraduate\b|\bdegree\b"),
-    (1, r"\bassociate'?s? degree\b|\bdiploma\b|\bhigh school\b|\bged\b|\bcertificat"),
-]
-
-
-def edu_levels(text: str) -> list[int]:
-    return [lv for lv, pat in EDU if re.search(pat, text, re.I)]
-
-
 # ---------------- ghep features ----------------
 
 def pair_features(cv: str, jd: str, cv_sent_emb: np.ndarray, jd_sent_emb: np.ndarray,
@@ -239,21 +201,12 @@ def pair_features(cv: str, jd: str, cv_sent_emb: np.ndarray, jd_sent_emb: np.nda
     jacc = inter / len(s_cv | s_jd) if s_cv | s_jd else 0.0
 
     yrs, need = cv_years(cv), jd_min_years(jd)
-    sen_gap = seniority(cv[:3000]) - seniority(jd[:600])  # JD: phan dau (tieu de, vai tro)
-    cv_edu, jd_edu = edu_levels(cv), edu_levels(jd)
-    cv_e = max(cv_edu) if cv_edu else 0
-    jd_e = min(jd_edu) if jd_edu else None
-
     w_cv, w_jd = set(words(cv)), set(words(jd))
     return np.array([
-        emb_cos, float(best.mean()), float(np.percentile(best, 25)), float((best >= SENT_MATCH).mean()),
-        skill_cover, math.log1p(len(s_jd - s_cv)), math.log1p(len(s_jd)), jacc,
-        yrs, float(need is not None),
-        float(np.clip(yrs - need, -10, 10)) if need is not None else 0.0,
-        float(need is not None and yrs < need),
-        float(sen_gap), float(sen_gap >= 2),
-        float(cv_e - jd_e) if jd_e is not None else 0.0, float(jd_e is not None and cv_e < jd_e),
-        len(w_jd & w_cv) / max(len(w_jd), 1), math.log1p(len(cv.split())), math.log1p(len(jd.split())),
+        emb_cos, float(best.mean()), float((best >= SENT_MATCH).mean()),
+        skill_cover, jacc,
+        yrs, float(np.clip(yrs - need, -10, 10)) if need is not None else 0.0,
+        len(w_jd & w_cv) / max(len(w_jd), 1),
     ], dtype=np.float32)
 
 

@@ -12,7 +12,7 @@ Uu tien cap da co dap an teacher trong cache.
 Moi dong llm/data/<split>.jsonl:
     messages: system = EXPLAIN_SYSTEM; user = CV + JD (cat MAX_CHARS) + nhan;
               assistant = JSON {matched_skills, missing_skills, reason} do teacher viet
-    gold_label, key (giong key ben ML)
+    gold_label (Fit / No Fit), key (giong key ben ML)
 
 Teacher: dap an luu vao llm/data/cache/teacher.jsonl theo key (khong vao git) -> khong bao gio goi lai.
 429 -> cho roi thu lai; cho qua --max-wait -> het quota: dung, chay lai lenh de tiep tuc.
@@ -41,7 +41,8 @@ from app.text_clean import clean_text  # noqa: E402
 
 # ---------- Tien xu ly + chia theo CV ----------
 DATASET = "cnamuangtoun/resume-job-description-fit"
-LABELS = ["Good Fit", "Potential Fit", "No Fit"]
+LABELS = ["Good Fit", "Potential Fit", "No Fit"]  # nhan goc dataset, chi dung de bo trung + chia
+BINARY = {"Good Fit": "Fit", "Potential Fit": "Fit", "No Fit": "No Fit"}  # nhan dung de fine-tune
 SPLITS = {"train": 0.70, "val": 0.15, "test": 0.15}
 SEED = 42
 
@@ -112,7 +113,12 @@ def prepared_splits() -> dict[str, list[dict]]:
              "label": norm_label(r["label"])} for r in raw]
     rows, dup, conflict = dedup(rows)
     print(f"{len(raw)} cặp gốc -> {len(rows)} cặp (bỏ {dup} dòng trùng, {conflict} cặp mâu thuẫn nhãn)")
-    return split_by_resume(rows)
+    # Bo trung + chia theo 3 nhan goc (giong het ml/) roi moi gop: Good/Potential Fit -> Fit.
+    splits = split_by_resume(rows)
+    for part in splits.values():
+        for r in part:
+            r["label"] = BINARY[r["label"]]
+    return splits
 
 
 # ---------- Tao du lieu fine-tune ----------

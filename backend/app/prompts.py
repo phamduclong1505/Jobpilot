@@ -10,7 +10,7 @@ Use only information present in the resume. Use empty values if missing."""
 
 MATCH_SYSTEM = """You evaluate how well a resume fits a job description.
 Return ONLY a JSON object with keys:
-"label" (one of "Good Fit", "Potential Fit", "No Fit"),
+"label" (one of "Fit", "No Fit"),
 "score" (integer 0-100),
 "matched_skills" (list of strings),
 "missing_skills" (list of strings),

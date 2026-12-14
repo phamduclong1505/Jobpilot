@@ -38,6 +38,12 @@ MODELS: dict[str, dict] = {
         "api_key_env": "GROQ_API_KEY",
         "price": (0.075, 0.30),
     },
+    "groq-qwen3": {
+        "base_url": "https://api.groq.com/openai/v1",
+        "model": "qwen/qwen3.8-27b",
+        "api_key_env": "GROQ_API_KEY",
+        "price": (0.29, 0.59),  # chua kiem tra gia that
+    },
     "gemini-flash": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
         "model": "gemini-2.5-flash",  # 2.0-flash da bi Google ngung (404)
