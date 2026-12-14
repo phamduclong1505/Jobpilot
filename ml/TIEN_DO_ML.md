@@ -23,18 +23,6 @@ nên model không dựa vào việc nhớ JD.
 Độ quan trọng (gain): `years_gap` 27.0%, `cv_years` 19.2%, `skill_jaccard` 16.8%, `emb_cos_full` 13.1%,
 `skill_cover` 11.9%, `sent_cover_mean` 7.3%, `word_overlap` 3.5%, `sent_cover_frac` 1.3%.
 
-## So với LLM (`eval/run_model_compare.py`, chấm trên 2 nhãn)
-
-| | N | Balanced acc |
-|---|---|---|
-| LightGBM offline, toàn bộ tập test | 1119 | 65.4% |
-| LightGBM offline, tập con | 60 | 51.2% |
-| groq-qwen3 (Qwen3.8 27B), tập con | 60 | 58.8% |
-
-Tập con 60 mẫu (20 Good / 20 Potential / 20 No Fit) quá nhỏ: chỉ 20 mẫu No Fit, nên kết quả dao động nhiều
-(ML được 65.4% trên toàn bộ test nhưng 51.2% trên 60 mẫu này). Muốn so chắc chắn hơn cần LLM chấm nhiều mẫu hơn.
-LLM khác chỉ chấm được một phần (hết quota): gpt-oss-120b 32/60, gpt-oss-20b 5/60, gemini-flash 4/60.
-
 ## Ghi chú
 
 - Máy dev Windows chặn DLL của scikit-learn: `ml/train.py` (kiểu scikit-learn) chạy ở máy khác. Kết quả trên đo bằng bản API gốc `lgb.train`, cùng tham số.

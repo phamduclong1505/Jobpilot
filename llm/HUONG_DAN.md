@@ -116,8 +116,6 @@ LLM chỉ lấy một phần vì mỗi mẫu tốn một lần gọi teacher và
 - JSON hỏng hoặc thiếu trường thì bỏ mẫu đó.
 - Có thể đổi teacher giữa chừng: dữ liệu sẽ trộn văn phong của hai teacher, nhưng cùng định dạng.
 
-**Không nằm trong script này:** tập test so sánh model chọn nhãn (`data/test.jsonl`,
-prompt `MATCH_SYSTEM`) cho `eval/run_model_compare.py`. Cần chuyển sang lấy từ `ml/test` (việc còn lại).
 
 ## 4. Fine-tune: `llm/train_unsloth.py` (Kaggle/Colab, GPU T4)
 

@@ -1,4 +1,4 @@
-# Prompt dung chung voi pipeline fine-tune (llm/, eval/run_model_compare.py):
+# Prompt dung chung voi pipeline fine-tune (llm/):
 # dinh dang luc train va luc inference phai khop nhau.
 
 PARSE_SYSTEM = """You extract structured data from a resume.
