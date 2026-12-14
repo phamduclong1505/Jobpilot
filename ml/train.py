@@ -10,7 +10,9 @@ Random Forest = LGBMClassifier(boosting_type="rf"): cac cay doc lap, moi cay hoc
 va mot phan features, P(Fit) = trung binh cac cay.
 - Class weight can bang (class_weight="balanced").
 - Grid search: thu moi bo tham so trong PARAM_GRID (so cay co dinh, khong early stopping);
-  chon bo co balanced accuracy cao nhat tren val.
+  chon bo co balanced accuracy cao nhat tren val (bang nhau thi lay AUC cao hon).
+  RF lay trung binh nhieu cay nen chiu duoc cay sau: grid nghieng ve nhieu la, it mau/la.
+- Model cuoi: train lai bo tham so da chon tren train+val (them du lieu, khong doi tham so).
 Output (ml/data/model/, khong vao git):
 - lgbm.txt: model dang goc cua LightGBM, doc lai KHONG can scikit-learn: lgb.Booster(model_file=...).predict -> P(Fit).
 - meta.json: ten va thu tu features, nhan, tham so, so cay, ket qua, skill vocab (backend can de do skill).
@@ -37,7 +39,7 @@ FIT = {"Good Fit", "Potential Fit"}
 SEED = 42
 BASE_PARAMS = {"boosting_type": "rf", "n_estimators": 500, "subsample": 0.632, "subsample_freq": 1,
                "class_weight": "balanced", "random_state": SEED, "verbose": -1}
-PARAM_GRID = {"num_leaves": [16, 64, 256], "min_child_samples": [5, 20, 100], "colsample_bytree": [0.5, 0.75, 1.0]}
+PARAM_GRID = {"num_leaves": [64, 256, 1024], "min_child_samples": [1, 2, 5, 20], "colsample_bytree": [0.5, 0.6, 0.75]}
 
 
 def load(split: str) -> tuple[pd.DataFrame, np.ndarray]:
@@ -76,14 +78,16 @@ def main():
         model.fit(X_train, y_train)
         r = metrics(y_val, model.predict_proba(X_val)[:, 1])
         print(f"  {grid}: val balanced acc {r['bal_acc']:.1%}, AUC {r['auc']:.3f}")
-        if best is None or r["bal_acc"] > best[2]["bal_acc"]:
-            best = (grid, model, r)
-    grid, model, r = best
+        if best is None or (round(r["bal_acc"], 3), r["auc"]) > (round(best[1]["bal_acc"], 3), best[1]["auc"]):
+            best = (grid, r)
+    grid, r = best
 
     print(f"Chon: {grid}")
     show("val", r)
     print("Ma tran nham (dong = that, cot = du doan; No Fit / Fit):")
     print(np.array(r["cm"]))
+    model = lgb.LGBMClassifier(**BASE_PARAMS, **grid).fit(pd.concat([X_train, X_val]), np.concatenate([y_train, y_val]))
+    print(f"Model cuoi: train lai tren train+val ({len(X_train) + len(X_val)} mau)")
     gain = model.booster_.feature_importance("gain")
     print("Do quan trong (gain, %):")
     for n, g in sorted(zip(FEATURE_NAMES, gain / gain.sum()), key=lambda t: -t[1]):
