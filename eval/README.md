@@ -1,24 +1,12 @@
 # Eval
 
-Chạy từ thư mục gốc của repo, ví dụ `python eval/run_retrieval.py`.
+Chạy từ gốc repo, vd `python eval/run_retrieval.py`. Kết quả ghi vào `results/<eval>/summary.md`.
 
-```
-eval/
-├── run_retrieval.py      Retrieval: recall@k, MRR, nDCG, độ trễ. --ci: chạy offline trên fixtures, fail nếu dưới ngưỡng
-├── run_generation.py     Hỏi đáp RAG: faithfulness, relevance, trích dẫn, từ chối đúng, chống prompt injection
-├── run_agent.py          Agent: tỉ lệ hoàn thành task, số bước, token, chi phí, thời gian
-├── datasets/             Tạo đề cho eval trên corpus thật (không đo)
-│   ├── make_retrieval_queries.py  Sinh bộ query có nhãn → retrieval_synth.jsonl
-│   └── retrieval_synth.jsonl      Dữ liệu sinh ra, đọc bởi run_retrieval.py (không vào git)
-├── lib/                  Code dùng chung: common.py (path, env, DB fixture), metrics.py, judge.py (LLM-as-judge)
-├── fixtures/             Dữ liệu nhỏ cố định: jobs, queries, questions, agent_tasks, resumes (có trong git)
-└── results/<eval>/       Mỗi eval một thư mục: summary.md có trong git, *.json và *.jsonl chi tiết thì không
-```
-
-| Script | Kết quả |
+| Script | Đo |
 |---|---|
-| `run_retrieval.py` | `results/retrieval/summary.md` (`--ci` → `results/retrieval/ci.md`, không vào git) |
-| `run_generation.py` | `results/generation/summary.md` |
-| `run_agent.py` | `results/agent/summary.md` |
+| `run_retrieval.py` | recall, MRR, nDCG, độ trễ (`--ci`: offline, fail nếu dưới ngưỡng) |
+| `run_generation.py` | faithfulness, trích dẫn, từ chối đúng, chống injection |
+| `run_agent.py` | tỉ lệ hoàn thành, bước, token, chi phí, thời gian |
+| `datasets/make_retrieval_queries.py` | sinh bộ query có nhãn từ corpus thật |
 
-Groq gói free giới hạn token mỗi phút. Khi gặp lỗi 429, đặt `LLM_MAX_RETRIES=10` để client chờ và thử lại.
+Gặp 429 trên Groq free: đặt `LLM_MAX_RETRIES=10`.
