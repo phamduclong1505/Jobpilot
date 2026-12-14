@@ -56,7 +56,7 @@ def main():
                 for m in memory.all_items():  # moi lan chay doc lap, khong ro ri bo nho giua task
                     memory.delete(m.id)
                 try:
-                    out = career.run(resume, t["request"], model, Budget(max_steps=3, max_cost_usd=0.1))
+                    out = career.run(resume, t["request"], model, Budget(max_steps=4, max_cost_usd=0.1))
                     checks = check(t, out)
                 except Exception as e:
                     out, checks = {"error": f"{type(e).__name__}: {e}"[:1000], "steps": 0, "usage": {}}, {"error": False}

@@ -44,7 +44,7 @@ class Tool:
 
 @dataclass
 class Budget:
-    max_steps: int = 3
+    max_steps: int = 4
     max_tokens: int = 80_000
     max_cost_usd: float = 0.05
     timeout_s: float = 180
@@ -194,6 +194,8 @@ def run_react(ctx: RunContext, system: str, user: str, tools: list[Tool],
         for p in plan:
             c, tool, err, blocked = p
             result, ok, cost, dt = done[id(p)] if id(p) in done else _exec(c, tool, err)
+            if not ok and not blocked:  # goi loi khong tinh vao max_calls -> LLM con luot de tu sua
+                calls_per_tool[c.name] -= 1
             content = json.dumps(result, ensure_ascii=False, default=str)
             if c.name in stats:
                 st = stats[c.name]

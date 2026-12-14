@@ -168,7 +168,7 @@ class AgentReq(BaseModel):
 @app.post("/api/agent/run")
 def agent_run(req: AgentReq):
     model = llm.default_model("agent")
-    budget = Budget(max_steps=3, max_cost_usd=0.05)
+    budget = Budget(max_steps=4, max_cost_usd=0.05)
     out, _ = guarded(career.run, req.resume[:MAX_CHARS], req.request, model, budget)
     with Session(engine) as s:
         run = AgentRun(request=req.request, final=out["final"], stopped=out["stopped"],
