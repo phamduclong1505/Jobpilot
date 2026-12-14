@@ -1,4 +1,4 @@
-"""Train classifier MATCH nhi phan: LightGBM tren 8 features offline, viet theo kieu scikit-learn. Theo ml/HUONG_DAN.md.
+"""Train classifier MATCH nhi phan: Random Forest tren 8 features offline, viet theo kieu scikit-learn. Theo ml/HUONG_DAN.md.
 
     pip install lightgbm scikit-learn pandas numpy
     python ml/build_features.py      # neu chua co ml/data/features/
@@ -6,11 +6,13 @@
     python ml/train.py --test        # chi chay 1 lan, khi da chot model: do them tren test
 
 Nhan: Fit (Good Fit + Potential Fit) va No Fit. Diem match = 100 * P(Fit).
-Can scikit-learn (may dev Windows chan DLL cua scikit-learn: chay o may khac).
+Random Forest = LGBMClassifier(boosting_type="rf"): cac cay doc lap, moi cay hoc tren 63.2% mau lay ngau nhien
+va mot phan features, P(Fit) = trung binh cac cay.
 - Class weight can bang (class_weight="balanced").
-- Thu cac bo tham so trong PARAM_GRID, moi bo dung early stopping tren val; chon bo co balanced accuracy cao nhat tren val.
+- Grid search: thu moi bo tham so trong PARAM_GRID (so cay co dinh, khong early stopping);
+  chon bo co balanced accuracy cao nhat tren val.
 Output (ml/data/model/, khong vao git):
-- lgbm.txt: model LightGBM dang goc, doc lai KHONG can scikit-learn: lgb.Booster(model_file=...).predict -> P(Fit).
+- lgbm.txt: model dang goc cua LightGBM, doc lai KHONG can scikit-learn: lgb.Booster(model_file=...).predict -> P(Fit).
 - meta.json: ten va thu tu features, nhan, tham so, so cay, ket qua, skill vocab (backend can de do skill).
 """
 import argparse
@@ -33,11 +35,9 @@ MODEL_DIR = ROOT / "ml" / "data" / "model"
 LABELS = ["No Fit", "Fit"]  # 0, 1
 FIT = {"Good Fit", "Potential Fit"}
 SEED = 42
-BASE_PARAMS = {"n_estimators": 1000, "subsample": 0.8, "subsample_freq": 1, "reg_lambda": 1.0,
+BASE_PARAMS = {"boosting_type": "rf", "n_estimators": 500, "subsample": 0.632, "subsample_freq": 1,
                "class_weight": "balanced", "random_state": SEED, "verbose": -1}
-PARAM_GRID = {"num_leaves": [4, 8, 16], "learning_rate": [0.03, 0.1], "min_child_samples": [20, 100],
-              "colsample_bytree": [0.7, 1.0]}
-EARLY_STOP = 50
+PARAM_GRID = {"num_leaves": [16, 64, 256], "min_child_samples": [5, 20, 100], "colsample_bytree": [0.5, 0.75, 1.0]}
 
 
 def load(split: str) -> tuple[pd.DataFrame, np.ndarray]:
@@ -68,30 +68,29 @@ def main():
 
     X_train, y_train = load("train")
     X_val, y_val = load("val")
-    print(f"{len(FEATURE_NAMES)} features: {', '.join(FEATURE_NAMES)}")
+    print(f"Random Forest, {BASE_PARAMS['n_estimators']} cay, {len(FEATURE_NAMES)} features: {', '.join(FEATURE_NAMES)}")
 
     best = None
     for grid in ParameterGrid(PARAM_GRID):
         model = lgb.LGBMClassifier(**BASE_PARAMS, **grid)
-        model.fit(X_train, y_train, eval_set=[(X_val, y_val)],
-                  callbacks=[lgb.early_stopping(EARLY_STOP, verbose=False)])
+        model.fit(X_train, y_train)
         r = metrics(y_val, model.predict_proba(X_val)[:, 1])
-        print(f"  {grid} cay {model.best_iteration_}: val balanced acc {r['bal_acc']:.1%}")
+        print(f"  {grid}: val balanced acc {r['bal_acc']:.1%}, AUC {r['auc']:.3f}")
         if best is None or r["bal_acc"] > best[2]["bal_acc"]:
             best = (grid, model, r)
     grid, model, r = best
 
-    print(f"Chon: {grid}, {model.best_iteration_} cay")
+    print(f"Chon: {grid}")
     show("val", r)
     print("Ma tran nham (dong = that, cot = du doan; No Fit / Fit):")
     print(np.array(r["cm"]))
-    gain = model.booster_.feature_importance("gain", iteration=model.best_iteration_)
+    gain = model.booster_.feature_importance("gain")
     print("Do quan trong (gain, %):")
     for n, g in sorted(zip(FEATURE_NAMES, gain / gain.sum()), key=lambda t: -t[1]):
         print(f"  {n:16s} {g:.1%}")
 
-    meta = {"features": FEATURE_NAMES, "labels": LABELS, "params": {**BASE_PARAMS, **grid},
-            "num_trees": model.best_iteration_, "val": r}
+    meta = {"model": "random_forest", "features": FEATURE_NAMES, "labels": LABELS,
+            "params": {**BASE_PARAMS, **grid}, "num_trees": BASE_PARAMS["n_estimators"], "val": r}
     if args.test:
         X_test, y_test = load("test")
         meta["test"] = metrics(y_test, model.predict_proba(X_test)[:, 1])
@@ -100,7 +99,7 @@ def main():
     vocab = FEATURES / "skill_vocab.json"
     meta["skill_vocab"] = json.loads(vocab.read_text(encoding="utf-8")) if vocab.exists() else None
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    model.booster_.save_model(str(MODEL_DIR / "lgbm.txt"), num_iteration=model.best_iteration_)
+    model.booster_.save_model(str(MODEL_DIR / "lgbm.txt"))
     (MODEL_DIR / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, default=float), encoding="utf-8")
     print(f"Model -> {(MODEL_DIR / 'lgbm.txt').relative_to(ROOT)}, {(MODEL_DIR / 'meta.json').relative_to(ROOT)}")
 
