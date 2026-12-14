@@ -114,7 +114,7 @@ def build_tools(resume: str, state: dict) -> list[Tool]:
         Tool("search_jobs", "Hybrid search (BM25+vector) over indexed job postings, with optional filters.",
              SearchArgs, search_jobs, max_calls=1),
         Tool("get_job", "Full details of one job posting.", JobIdArgs, get_job, max_calls=1),
-        Tool("match_resume", "Requirement-by-requirement resume match for a job (costly).",
+        Tool("match_resume", "Score resume vs one job: Fit/No Fit label, 0-100 score, matched/missing skills, reason (costly).",
              JobIdArgs, match_resume, max_calls=1),
         Tool("shortlist", "Submit final selected jobs with reasons.", ShortlistArgs, shortlist, max_calls=1),
         Tool("remember", "Save a durable user preference or fact to long-term memory.",
