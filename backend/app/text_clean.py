@@ -1,5 +1,5 @@
-"""Lam sach van ban CV/JD, dung chung giua luc tao du lieu train (data/prepare_ml_data.py,
-data/prepare_llm_data.py) va luc chay that (app/match.py): model thay cung mot kieu van ban.
+"""Lam sach van ban CV/JD, dung chung giua luc tao du lieu train (ml/prepare_data.py,
+llm/prepare_data.py) va luc chay that (app/match.py): model thay cung mot kieu van ban.
 
 - Chuan hoa Unicode (NFKC), doi ky tu la (\\xa0, zero-width, gach noi / ngoac kep dac biet, dau cham dau dong).
 - Tach tieu de dinh lien noi dung: "SkillsJava" -> "Skills\\nJava".

@@ -1,6 +1,6 @@
 # Tiến độ: classifier ML cho Match
 
-Kế hoạch: [HUONG_DAN_ML.md](HUONG_DAN_ML.md). Dữ liệu và cách chia dùng chung với LLM: [HUONG_DAN_CHIA_DATA.md](HUONG_DAN_CHIA_DATA.md).
+Hướng dẫn (kế hoạch, dữ liệu, cách chia): [HUONG_DAN.md](HUONG_DAN.md).
 
 Cập nhật: 13/12/2026
 
@@ -18,8 +18,8 @@ Cập nhật: 13/12/2026
 
 ## Bước 1: dữ liệu (xong)
 
-- Script: `data/prepare_ml_data.py`. Logic làm sạch: `backend/app/text_clean.py` (dùng chung với backend).
-- Output: `data/ml/{train,val,test}.jsonl`, không vào git.
+- Script: `ml/prepare_data.py`. Logic làm sạch: `backend/app/text_clean.py` (dùng chung với backend).
+- Output: `ml/data/{train,val,test}.jsonl`, không vào git.
 - 8000 cặp gốc → 7987 cặp (bỏ 1 dòng trùng, 6 cặp mâu thuẫn nhãn).
 
 | Tập | Số CV | Số cặp |
@@ -35,9 +35,9 @@ Cập nhật: 13/12/2026
 ## Bước 2: features không cần LLM (xong)
 
 - Logic: `backend/app/match_features.py` (dùng chung với backend để lúc chạy thật tính giống lúc train).
-- Script: `data/build_ml_features.py` (chỉ tạo features, không train).
-- Output: `data/features/{train,val,test}.csv` (key, label, 19 features), không vào git.
-- Cache embedding: `data/cache/emb_bge_small.npz` (khoảng 32.500 câu). Lần đầu mất khoảng 10 phút, sau đó khoảng 35 giây.
+- Script: `ml/build_features.py` (chỉ tạo features, không train).
+- Output: `ml/data/features/{train,val,test}.csv` (key, label, 19 features), không vào git.
+- Cache embedding: `ml/data/cache/emb_bge_small.npz` (khoảng 32.500 câu). Lần đầu mất khoảng 10 phút, sau đó khoảng 35 giây.
 
 | Nhóm | Features |
 |---|---|
@@ -56,8 +56,8 @@ Hạn chế đã biết:
 
 ## Bước 3: LLM trích xuất (đang làm)
 
-- Code: `backend/app/extract.py` (schema, prompt, cách tính `years_exp`). Script: `data/extract_docs.py`.
-- Cache: `data/extracted/{cv,jd}.jsonl` theo hash văn bản, không vào git. **Nên sao lưu**; mất là phải gọi API lại.
+- Code: `backend/app/extract.py` (schema, prompt, cách tính `years_exp`). Script: `ml/extract_docs.py`.
+- Cache: `ml/data/extracted/{cv,jd}.jsonl` theo hash văn bản, không vào git. **Nên sao lưu**; mất là phải gọi API lại.
 - Chạy thử 20 CV + 20 JD (Gemini) và đọc lại kết quả:
   - Skill, học vấn, `min_years` của JD đều đúng (vd "0-2 years" thành 0, "4-year accounting degree" thành cử nhân).
   - Đã sửa một lỗi: dataset cắt năm ở nhiều ngày tháng (`01/1toCurrent`), nên có CV ghi "12+ years" mà bị tính 0 năm, và LLM từng tự bịa năm.
@@ -75,8 +75,8 @@ Hạn chế đã biết:
 - Chạy tiếp (tự bỏ qua tài liệu đã có; dùng Groq khi Gemini hết quota):
 
 ```
-python data/extract_docs.py                        # Gemini (mặc định)
-python data/extract_docs.py --model groq-gpt-oss --sleep 2
+python ml/extract_docs.py                        # Gemini (mặc định)
+python ml/extract_docs.py --model groq-gpt-oss --sleep 2
 ```
 
 - **Cần kiểm tra vì trộn hai model:** so thử trên 5 CV, số năm của Gemini và Groq khớp hoàn toàn, nhưng skill chỉ trùng 36–62% (Jaccard),

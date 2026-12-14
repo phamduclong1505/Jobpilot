@@ -154,15 +154,19 @@ Mọi response đều kèm `usage`: số lần gọi LLM, token, chi phí USD. T
 
 ## Fine-tune
 
-Hướng mới của Match: một classifier ML quyết định nhãn và điểm (đang làm, xem [training/HUONG_DAN_ML.md](training/HUONG_DAN_ML.md)), một LLM fine-tune chỉ viết lời giải thích cho nhãn đó. Trong lúc chưa có classifier, app gọi LLM một lần để ra cả nhãn lẫn giải thích.
+Hướng mới của Match: một classifier ML quyết định nhãn và điểm (đang làm, xem [ml/HUONG_DAN.md](ml/HUONG_DAN.md)), một LLM fine-tune chỉ viết lời giải thích cho nhãn đó. Trong lúc chưa có classifier, app gọi LLM một lần để ra cả nhãn lẫn giải thích.
 
 ```
-data/                      Chuẩn bị dữ liệu (không vào git: ml/, llm/, cache/) — xem training/HUONG_DAN_CHIA_DATA.md
-├── prepare_ml_data.py     Làm sạch, bỏ trùng, chia theo CV 70/15/15 → ml/train, val, test (classifier)
-└── prepare_llm_data.py    Cùng tiền xử lý và cách chia, teacher viết skills + reason → llm/train, val, test (LLM giải thích)
-training/                  Train
-└── train_unsloth.py       LLM giải thích: QLoRA Qwen2.5-1.5B trên Kaggle → GGUF trên HF Hub
-serving/                   llama.cpp chạy LLM (local hoặc HF Space) → đặt FT_BASE_URL, chọn model jobpilot-ft
+ml/                        Classifier Match (nhãn + điểm) — xem ml/HUONG_DAN.md, ml/TIEN_DO_ML.md
+├── data/                  (không vào git) train/val/test, cache/, features/, extracted/
+├── prepare_data.py        Làm sạch, bỏ trùng, chia theo CV 70/15/15 → ml/data/train, val, test
+├── extract_docs.py        LLM trích xuất CV/JD → ml/data/extracted/
+└── build_features.py      → ml/data/features/
+llm/                       LLM fine-tune viết giải thích — xem llm/HUONG_DAN.md, llm/TIEN_DO_LLM.md
+├── data/                  (không vào git) train/val/test, cache/teacher.jsonl
+├── prepare_data.py        Làm sạch, chia theo CV, teacher viết skills + reason → llm/data/train, val, test
+├── train_unsloth.py       QLoRA Qwen2.5-1.5B trên Kaggle → GGUF trên HF Hub
+└── serving/               llama.cpp chạy LLM (local hoặc HF Space) → đặt FT_BASE_URL, chọn model jobpilot-ft
 ```
 
 ## Deploy

@@ -1,6 +1,6 @@
-"""LLM trich xuat co cau truc cho CV va JD (buoc 3 classifier Match, training/HUONG_DAN_ML.md muc 3.2).
+"""LLM trich xuat co cau truc cho CV va JD (buoc 3 classifier Match, ml/HUONG_DAN.md muc 3.2).
 
-Dung chung giua script tao data (data/extract_docs.py) va backend, de luc train va luc chay that giong nhau.
+Dung chung giua script tao data (ml/extract_docs.py) va backend, de luc train va luc chay that giong nhau.
 - LLM chi trich xuat; so nam kinh nghiem TINH BANG CODE tu positions (years_exp).
 - Seniority / education la enum 0-4; thieu thong tin -> null, khong bia.
 """

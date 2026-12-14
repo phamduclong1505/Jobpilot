@@ -2,7 +2,7 @@
 
 Tren Kaggle:
   1. Bat GPU (Settings > Accelerator > GPU T4) va Internet.
-  2. Tao data/llm/train.jsonl + val.jsonl bang data/prepare_llm_data.py --teacher ... (LLM chi GIAI THICH
+  2. Tao llm/data/train.jsonl + val.jsonl bang llm/prepare_data.py --teacher ... (LLM chi GIAI THICH
      nhan, xem EXPLAIN_SYSTEM), upload CA HAI file chung 1 Kaggle Dataset (hoac len HF Hub).
      val.jsonl dung de theo doi overfit (eval_loss); khong co thi tu tach 5% tu train.
      KHONG upload test.jsonl: chi dung de cham sau cung.
@@ -10,7 +10,7 @@ Tren Kaggle:
   4. Cell 2:  dan noi dung file nay, sua DATA_PATH / HF_REPO roi chay.
   5. Them HF_TOKEN vao Kaggle Secrets (Add-ons > Secrets) de push model.
 
-Ket qua: adapter LoRA + file GGUF (q4_k_m) tren HF Hub, dung cho serving/.
+Ket qua: adapter LoRA + file GGUF (q4_k_m) tren HF Hub, dung cho llm/serving/.
 """
 import math
 import os
@@ -78,7 +78,7 @@ def to_text(path):
                  remove_columns=d.column_names)
 
 
-if os.path.exists(VAL_PATH):  # val tach theo CV (data/prepare_llm_data.py): khong CV nao trung voi train
+if os.path.exists(VAL_PATH):  # val tach theo CV (llm/prepare_data.py): khong CV nao trung voi train
     split = {"train": to_text(DATA_PATH), "test": to_text(VAL_PATH)}
 else:
     split = to_text(DATA_PATH).train_test_split(test_size=0.05, seed=42)

@@ -1,15 +1,15 @@
-"""Tao bang features cho classifier MATCH (KHONG train model). Theo training/HUONG_DAN_ML.md.
+"""Tao bang features cho classifier MATCH (KHONG train model). Theo ml/HUONG_DAN.md.
 
-    python data/prepare_ml_data.py        # neu chua co data/ml/
-    python data/build_ml_features.py
+    python ml/prepare_data.py        # neu chua co ml/data/
+    python ml/build_features.py
 
 Luong:
-1. Doc data/ml/{train,val,test}.jsonl (da lam sach, chia theo CV; training/HUONG_DAN_CHIA_DATA.md).
+1. Doc ml/data/{train,val,test}.jsonl (da lam sach, chia theo CV; ml/HUONG_DAN.md).
 2. Vocab skill gom tu muc Skills cua CV tap TRAIN (khong nhin val/test).
-3. Embedding moi cau CV/JD bang bge-small (onnxruntime, CPU). Cache: data/cache/emb_bge_small.npz
+3. Embedding moi cau CV/JD bang bge-small (onnxruntime, CPU). Cache: ml/data/cache/emb_bge_small.npz
    (lan dau ~10 phut, sau do vai giay).
 4. Tinh features (logic: backend/app/match_features.py, dung chung voi backend) cho moi cap
-   -> data/features/{train,val,test}.csv (khong vao git, sinh lai duoc).
+   -> ml/data/features/{train,val,test}.csv (khong vao git, sinh lai duoc).
 
 Hien moi co bo features KHONG can LLM (buoc 2 cua de xuat). Features tu LLM trich xuat (buoc 3) se them vao day.
 Chi train model khi bo features da du.
@@ -27,15 +27,15 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app.match_features import (FEATURE_NAMES, Embedder, build_skill_vocab, default_cache_path,  # noqa: E402
                                 pair_features, sentences)
 
-DATA = ROOT / "data" / "ml"
-FEATURES = ROOT / "data" / "features"
+DATA = ROOT / "ml" / "data"
+FEATURES = ROOT / "ml" / "data" / "features"
 sys.stdout.reconfigure(encoding="utf-8")
 
 
 def read(name: str) -> list[dict]:
     path = DATA / f"{name}.jsonl"
     if not path.exists():
-        sys.exit(f"Thieu {path.relative_to(ROOT)}: chay python data/prepare_ml_data.py truoc.")
+        sys.exit(f"Thieu {path.relative_to(ROOT)}: chay python ml/prepare_data.py truoc.")
     return [json.loads(line) for line in path.open(encoding="utf-8")]
 
 

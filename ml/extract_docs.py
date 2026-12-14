@@ -1,10 +1,10 @@
-"""Buoc 3 classifier Match: LLM trich xuat co cau truc cho moi CV va JD (training/HUONG_DAN_ML.md muc 3.2).
+"""Buoc 3 classifier Match: LLM trich xuat co cau truc cho moi CV va JD (ml/HUONG_DAN.md muc 3.2).
 
-    python data/extract_docs.py --model gemini-flash --limit 20     # chay thu 20 CV + 20 JD, doc lai
-    python data/extract_docs.py --model gemini-flash                # chay het (~643 CV + 351 JD)
+    python ml/extract_docs.py --model gemini-flash --limit 20     # chay thu 20 CV + 20 JD, doc lai
+    python ml/extract_docs.py --model gemini-flash                # chay het (~643 CV + 351 JD)
 
-- Doc tai lieu tu data/ml/{train,val,test}.jsonl (da lam sach). Logic + prompt: backend/app/extract.py.
-- Cache theo hash van ban: data/extracted/{cv,jd}.jsonl (khong vao git). Chay lai tu bo qua cai da co.
+- Doc tai lieu tu ml/data/{train,val,test}.jsonl (da lam sach). Logic + prompt: backend/app/extract.py.
+- Cache theo hash van ban: ml/data/extracted/{cv,jd}.jsonl (khong vao git). Chay lai tu bo qua cai da co.
 - 429 -> cho roi thu lai; cho qua --max-wait -> het quota: dung, chay lai lenh de tiep tuc.
 - --limit: lay N tai lieu dau theo thu tu ngau nhien co dinh (seed 42) -> mau chay thu on dinh.
 - --review: in ket qua da cache cua mau chay thu (khong goi API) de doi chieu voi van ban goc.
@@ -26,8 +26,8 @@ load_dotenv(ROOT / "backend" / ".env")
 
 from app import extract  # noqa: E402
 
-ML = ROOT / "data" / "ml"
-OUT = ROOT / "data" / "extracted"
+ML = ROOT / "ml" / "data"
+OUT = ROOT / "ml" / "data" / "extracted"
 
 
 class QuotaExhausted(Exception):
@@ -39,7 +39,7 @@ def docs() -> dict[str, list[str]]:
     for s in ("train", "val", "test"):
         path = ML / f"{s}.jsonl"
         if not path.exists():
-            sys.exit(f"Thieu {path.relative_to(ROOT)}: chay python data/prepare_ml_data.py truoc.")
+            sys.exit(f"Thieu {path.relative_to(ROOT)}: chay python ml/prepare_data.py truoc.")
         for line in path.open(encoding="utf-8"):
             r = json.loads(line)
             cv.add(r["resume"])

@@ -1,5 +1,5 @@
-"""Features so sanh cap CV-JD cho classifier nhan MATCH (buoc 2 cua training/HUONG_DAN_ML.md:
-KHONG goi LLM). Dung chung giua luc tao features (data/build_ml_features.py) va luc chay that, de hai ben
+"""Features so sanh cap CV-JD cho classifier nhan MATCH (buoc 2 cua ml/HUONG_DAN.md:
+KHONG goi LLM). Dung chung giua luc tao features (ml/build_features.py) va luc chay that, de hai ben
 tinh features giong het nhau.
 
 Dau vao: van ban da lam sach (app/text_clean.py).
@@ -259,4 +259,4 @@ def pair_features(cv: str, jd: str, cv_sent_emb: np.ndarray, jd_sent_emb: np.nda
 
 @lru_cache(maxsize=1)
 def default_cache_path() -> Path:
-    return Path(__file__).resolve().parents[2] / "data" / "cache" / "emb_bge_small.npz"
+    return Path(__file__).resolve().parents[2] / "ml" / "data" / "cache" / "emb_bge_small.npz"

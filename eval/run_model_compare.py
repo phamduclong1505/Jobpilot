@@ -1,11 +1,11 @@
 """So sanh cac model quyet dinh NHAN match, tren cung tap test.
-(Classifier cu da bo; classifier moi theo training/HUONG_DAN_ML.md se duoc them vao day.)
+(Classifier cu da bo; classifier moi theo ml/HUONG_DAN.md se duoc them vao day.)
 
     python eval/run_model_compare.py --models groq-gpt-oss --per-label 20       # tap can bang
     python eval/run_model_compare.py --models groq-gpt-oss --per-label 20 --report-only
 
-Du lieu: goi prepared_splits() cua data/prepare_ml_data.py (lam sach, bo trung, chia theo CV 70/15/15,
-seed 42; xem training/HUONG_DAN_CHIA_DATA.md). Khong doc file nao trong data/.
+Du lieu: goi prepared_splits() cua ml/prepare_data.py (lam sach, bo trung, chia theo CV 70/15/15,
+seed 42; xem ml/HUONG_DAN.md). Khong doc file nao trong data/.
 - Tap test: tap "test" chung (1119 cap, 97 CV), xao tron co dinh (seed 42).
 - LLM nhan prompt MATCH_SYSTEM dung tu van ban da lam sach (cat 4000 ky tu).
 
@@ -36,11 +36,11 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
-sys.path.insert(0, str(ROOT / "data"))
+sys.path.insert(0, str(ROOT / "ml"))
 load_dotenv(ROOT / "backend" / ".env")
 
 from app import llm, prompts  # noqa: E402
-from prepare_ml_data import prepared_splits  # noqa: E402
+from prepare_data import prepared_splits  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")  # terminal Windows (cp1252) khong in duoc tieng Viet
 
@@ -198,7 +198,7 @@ def confusion_table(model: str, preds: list[dict]) -> str:
 def report(all_rows: list[dict], subset: dict[int, dict], llms: list[str], done: dict) -> str:
     golds = [r["gold_label"] for r in subset.values()]
     counts = ", ".join(f"{golds.count(k)} {k}" for k in LABELS)
-    out = [f"Tập con của tập test chung ({len(all_rows)} mẫu, 97 CV; training/HUONG_DAN_CHIA_DATA.md): "
+    out = [f"Tập con của tập test chung ({len(all_rows)} mẫu, 97 CV; ml/HUONG_DAN.md): "
            f"{len(subset)} mẫu ({counts}).",
            "Balanced acc = trung bình recall 3 nhãn: đoán bừa hay luôn đoán 1 nhãn đều ~33%. "
            "Lỗi nặng = nhầm giữa Good Fit và No Fit.", "", *HEADER, *baselines(golds)]

@@ -1,9 +1,10 @@
-"""Du lieu cho classifier ML, theo training/HUONG_DAN_ML.md (buoc 1).
+"""Buoc 1 classifier Match (ml/HUONG_DAN.md): tai, lam sach, bo trung, chia theo CV -> ml/data/{train,val,test}.jsonl.
+Xem ml/HUONG_DAN.md.
 
 Dataset: cnamuangtoun/resume-job-description-fit (resume_text, job_description_text, label),
 8000 cap, chi 643 CV va 351 JD khac nhau. Khong goi API, chay ~1 phut:
 
-    python data/prepare_ml_data.py
+    python ml/prepare_data.py     # ghi ml/data/
 
 Xu ly:
 1. Lam sach van ban (backend/app/text_clean.py, dung chung voi backend): chuan hoa ky tu la (\\xa0, zero-width, gach noi dac biet...),
@@ -12,9 +13,9 @@ Xu ly:
 3. Chia THEO CV (khong CV nao nam o 2 tap), phan tang theo nhan chiem da so cua CV, seed 42:
    train ~70% / val ~15% / test ~15% so CV.
 
-Output (data/ml/, khong vao git, sinh lai duoc): train.jsonl, val.jsonl, test.jsonl
+Output (ml/data/, khong vao git, sinh lai duoc): train.jsonl, val.jsonl, test.jsonl
 Moi dong: {key, resume, jd, label}. key = sha1 cua cap CV-JD GOC (chua lam sach), on dinh
-qua cac phien ban lam sach -> data/prepare_llm_data.py dung lai dap an teacher theo key.
+qua cac phien ban lam sach -> llm/prepare_data.py dung lai dap an teacher theo key.
 """
 import argparse
 import hashlib
@@ -24,8 +25,8 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parent
-sys.path.insert(0, str(DATA.parent / "backend"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
 from app.text_clean import clean_text  # noqa: E402  (dung chung voi backend)
 
 DATASET = "cnamuangtoun/resume-job-description-fit"
@@ -105,7 +106,7 @@ def prepared_splits() -> dict[str, list[dict]]:
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--out", type=Path, default=DATA / "ml")
+    p.add_argument("--out", type=Path, default=ROOT / "ml" / "data")
     args = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 

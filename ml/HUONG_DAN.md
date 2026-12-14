@@ -4,7 +4,81 @@ Mục tiêu: nâng balanced accuracy từ **54.6%** (mốc của mô hình cũ, 
 
 Không đặt mục tiêu cao hơn: nhãn của dataset khá nhiễu, và dataset chỉ có 643 CV khác nhau.
 
-Nguồn dữ liệu, làm sạch, bỏ trùng và cách chia train/val/test (theo CV, 70/15/15) dùng chung với LLM fine-tune, xem [HUONG_DAN_CHIA_DATA.md](HUONG_DAN_CHIA_DATA.md). Tài liệu này chỉ nói phần riêng của classifier.
+Tiến độ: [TIEN_DO_ML.md](TIEN_DO_ML.md).
+
+## Dữ liệu: `ml/prepare_data.py`
+
+```
+python ml/prepare_data.py     # không gọi API, khoảng 1 phút
+```
+
+Output (không vào git, sinh lại được): `ml/data/train.jsonl`, `val.jsonl`, `test.jsonl`; mỗi dòng `{key, resume, jd, label}`.
+
+### Nguồn dữ liệu
+
+| | |
+|---|---|
+| Dataset | `cnamuangtoun/resume-job-description-fit` (Hugging Face) |
+| Cột | `resume_text`, `job_description_text`, `label` |
+| Quy mô | 8000 cặp CV–JD, nhưng chỉ có **643 CV** và **351 JD** khác nhau |
+| Nhãn | 3 lớp, khoảng 50% `No Fit`, 25% `Potential Fit`, 25% `Good Fit` |
+
+Vì mỗi CV xuất hiện trong nhiều cặp, số mẫu thực sự độc lập chỉ gần với 643. Điều này quyết định cách chia ở mục 4.
+
+### Làm sạch văn bản
+
+Áp dụng giống nhau cho CV và JD, cho cả hai model, lúc train và lúc chạy thật:
+
+1. Chuẩn hoá Unicode (NFKC), đổi ký tự lạ về ký tự thường: `\xa0`, ký tự zero-width, các loại gạch nối
+   và ngoặc kép đặc biệt, dấu chấm đầu dòng `•`.
+2. **Tách tiêu đề dính liền nội dung**: trong dữ liệu gốc, 630/643 CV có kiểu `SkillsJava`,
+   `Professional SummaryArdent`. Sau khi tách: `Skills` xuống dòng rồi tới `Java`.
+   Danh sách tiêu đề cố định nằm trong code (`HEADERS`).
+3. Gộp khoảng trắng thừa và dòng trống thừa.
+
+Kết quả kiểm tra: còn 1/643 CV dính tiêu đề, không còn ký tự lạ.
+
+### Bỏ trùng
+
+- Các cặp CV–JD giống nhau sau khi làm sạch được gộp lại, chỉ giữ một.
+- Cặp trùng nhưng **mâu thuẫn nhãn** thì bỏ hết, vì không biết nhãn nào đúng.
+
+Kết quả: 8000 → **7987 cặp** (bỏ 1 dòng trùng và 6 cặp mâu thuẫn nhãn).
+
+### Chia train / val / test theo CV
+
+**Nguyên tắc: không CV nào nằm ở hai tập.**
+
+Trước đây dữ liệu được chia ngẫu nhiên từng cặp, nên cùng một CV nằm ở cả train và test.
+Model học thuộc CV, cho kết quả ảo: classifier đạt 69.7% khi chia ngẫu nhiên, nhưng chỉ còn 54.5% khi chia theo CV.
+
+Cách chia:
+1. Gom các cặp theo CV.
+2. Gán cho mỗi CV nhãn chiếm đa số trong các cặp của nó, rồi phân tầng theo nhãn đó
+   để ba tập có tỉ lệ nhãn gần nhau.
+3. Trong từng tầng, xáo trộn CV (seed 42) và chia theo **số CV**: 70% train, 15% val, 15% test.
+
+| Tập | Số CV | Số cặp | No Fit / Potential Fit / Good Fit | Dùng để |
+|---|---|---|---|---|
+| train | 449 | 5578 | 2812 / 1380 / 1386 | Train model |
+| val | 97 | 1290 | 631 / 318 / 341 | So sánh model, chỉnh tham số, theo dõi overfit |
+| test | 97 | 1119 | 550 / 300 / 269 | Đo **một lần** khi đã chốt model |
+
+Lưu ý:
+- JD vẫn có thể xuất hiện ở nhiều tập. Model so sánh cặp CV–JD nên ảnh hưởng nhỏ.
+- Không dùng k-fold. Chênh lệch dưới khoảng 2–3 điểm phần trăm giữa hai model được coi là không khác nhau.
+- Không nhìn kết quả trên test khi còn đang chỉnh model. Mọi so sánh trong lúc phát triển làm trên val.
+
+### Khoá mẫu (`key`)
+
+Mỗi cặp có `key` = 16 ký tự đầu của sha1(`CV gốc` + `\x00` + `JD gốc`), tính trên **văn bản chưa làm sạch**.
+
+- Key không đổi khi sửa cách làm sạch, nên đáp án teacher đã tạo cho LLM vẫn dùng lại được.
+- Dùng key để kiểm tra một mẫu nằm ở tập nào, và để ghép kết quả giữa các model.
+
+### Liên quan tới LLM fine-tune
+
+`llm/prepare_data.py` có hàm chia riêng, hiện chia CV giống hệt (cùng seed 42, 70/15/15). Nếu hai bên đổi khác nhau thì một CV có thể ở train bên này nhưng ở test bên kia: khi đó đừng dùng test của bên này để đánh giá model bên kia.
 
 ## 1. Hiện trạng và vấn đề
 
@@ -47,7 +121,7 @@ Các phương án không chọn:
 
 ## 3. Tạo dữ liệu cho features
 
-Dataset chỉ có văn bản CV, JD và nhãn, nên mọi features đều phải tự tạo. Đầu vào là `data/ml/{train,val,test}.jsonl` đã làm sạch (xem hướng dẫn chung).
+Dataset chỉ có văn bản CV, JD và nhãn, nên mọi features đều phải tự tạo. Đầu vào là `ml/data/{train,val,test}.jsonl` đã làm sạch (xem hướng dẫn chung).
 
 ### 3.1. Làm sạch lúc chạy thật
 - `clean_text` nằm ở `backend/app/text_clean.py`, dùng chung cho script tạo dữ liệu và `backend/app/match.py`, nên lúc train và lúc chạy thật model thấy cùng một kiểu văn bản. Code trích xuất và tính features sau này cũng phải đặt ở chỗ dùng chung như vậy.
@@ -70,10 +144,10 @@ Nguyên tắc:
 - `years_exp` **tính bằng code** từ danh sách `positions`, không để LLM tự cộng. "Present" thì lấy năm lớn nhất xuất hiện trong CV làm năm kết thúc.
 - Dataset đã cắt năm ở nhiều ngày tháng (vd `01/1toCurrent`). Prompt bắt LLM trả `null` cho những năm này, không được đoán.
   Vì vậy có thêm `stated_years` (số năm CV tự ghi, vd "12+ years of experience"), và `years_exp` = max(số năm tính từ `positions`, `stated_years`).
-- Code: `backend/app/extract.py` (schema, prompt, `years_exp`; dùng chung với backend). Script: `data/extract_docs.py`
+- Code: `backend/app/extract.py` (schema, prompt, `years_exp`; dùng chung với backend). Script: `ml/extract_docs.py`
   (`--limit 20` để chạy thử, `--review` để in kết quả cạnh văn bản gốc, `--model` để chọn model). Mỗi dòng cache ghi tên model đã dùng.
 - Cấp bậc và học vấn chọn trong danh sách cố định (enum). Thiếu thông tin thì trả `null`, không bịa.
-- Cache theo hash văn bản vào `data/extracted/cv.jsonl` và `data/extracted/jd.jsonl`. Gặp lỗi 429 thì chạy tiếp từ chỗ dừng.
+- Cache theo hash văn bản vào `ml/data/extracted/cv.jsonl` và `ml/data/extracted/jd.jsonl`. Gặp lỗi 429 thì chạy tiếp từ chỗ dừng.
 - Chi phí ước lượng: khoảng 1.5 triệu token, dưới $1 với gpt-oss-120b trên Groq. Vướng mắc chính là giới hạn rate.
 
 **Kiểm tra chất lượng trước khi chạy hết:** chạy thử trên 20 CV và 20 JD, tự đọc và so với văn bản gốc (skill có thiếu hay bịa không, số năm có đúng không), sửa prompt cho tới khi đạt rồi mới chạy toàn bộ.
@@ -87,7 +161,7 @@ Nguyên tắc:
 - Embedding cho: toàn văn CV và JD, từng skill khác nhau, title, domain. Cache vào `.npy`.
 
 ### 3.5. Ghép bảng features
-Một script đọc các cache, tính 22 features cho mỗi cặp, rồi lưu vào `data/features.parquet` (gồm key, 22 features, label, resume_id).
+Một script đọc các cache, tính 22 features cho mỗi cặp, rồi lưu vào `ml/data/features.parquet` (gồm key, 22 features, label, resume_id).
 
 ## 4. Danh sách features (22)
 
@@ -137,7 +211,7 @@ Các ngưỡng (0.8, ±10 năm) là giá trị khởi đầu, sẽ chỉnh trên
 
 ## 5. Dùng các tập dữ liệu
 
-Cách chia: xem [HUONG_DAN_CHIA_DATA.md](HUONG_DAN_CHIA_DATA.md). Phần riêng của classifier:
+Cách chia: xem mục Dữ liệu ở trên. Phần riêng của classifier:
 
 - **val** dùng để so sánh mô hình, chỉnh tham số, chọn features và các ngưỡng (0.8, ±10 năm).
 - **test** chỉ đo một lần khi đã chốt mô hình.
@@ -171,8 +245,8 @@ theo việc CV nào rơi vào tập nào. Đây là lý do coi chênh lệch dư
 
 | Bước | Việc | Tốn quota API? |
 |---|---|---|
-| 1 | ✅ Dữ liệu mới (`data/ml/`), đo mốc của mô hình cũ rồi bỏ mô hình cũ, backend làm sạch văn bản giống lúc train | Không |
-| 2 | Features không cần LLM: embedding câu (bge-small), skill dò bằng danh sách gom từ CV tập train, số năm bằng regex, cấp bậc và học vấn bằng từ khoá. **Đã có** (19 features, `backend/app/match_features.py`, tạo bằng `data/build_ml_features.py` → `data/features/`). Chưa train model | Không |
+| 1 | ✅ Dữ liệu mới (`ml/data/`), đo mốc của mô hình cũ rồi bỏ mô hình cũ, backend làm sạch văn bản giống lúc train | Không |
+| 2 | Features không cần LLM: embedding câu (bge-small), skill dò bằng danh sách gom từ CV tập train, số năm bằng regex, cấp bậc và học vấn bằng từ khoá. **Đã có** (19 features, `backend/app/match_features.py`, tạo bằng `ml/build_features.py` → `ml/data/features/`). Chưa train model | Không |
 | 3 | Viết prompt trích xuất, thử trên 20 CV + 20 JD, chạy toàn bộ, đủ 22 features, so LogReg với LightGBM | Có, khoảng 1000 lần gọi |
 | 4 | Đo trên tập test, calibration, cập nhật backend (code trích xuất và tính features dùng chung giữa train và backend) | Không |
 

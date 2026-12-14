@@ -4,7 +4,6 @@ __pycache__/
 *.db
 node_modules/
 dist/
-data/*.jsonl
 outputs/
 eval/.cache/
 eval/results/**/*.json
@@ -12,8 +11,7 @@ eval/datasets/*.jsonl
 .pytest_cache/
 eval/results/**/*.jsonl
 eval/results/retrieval/ci.md
-data/ml/
-data/llm/
-data/cache/
-data/features/
-data/extracted/
+
+# Du lieu sinh ra (khong vao git)
+ml/data/
+llm/data/

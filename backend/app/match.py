@@ -1,7 +1,7 @@
 """Cham CV-JD: 1 lan goi LLM ra nhan, diem, matched/missing skills va ly do (prompts.MATCH_SYSTEM).
 
-Classifier cu (TF-IDF) da bo. Classifier moi (training/HUONG_DAN_ML.md) se quyet dinh nhan + diem,
-LLM chi giai thich (prompts.EXPLAIN_SYSTEM, giong luc fine-tune trong data/prepare_llm_data.py).
+Classifier cu (TF-IDF) da bo. Classifier moi (ml/HUONG_DAN.md) se quyet dinh nhan + diem,
+LLM chi giai thich (prompts.EXPLAIN_SYSTEM, giong luc fine-tune trong llm/prepare_data.py).
 Van ban duoc lam sach giong luc tao du lieu train (app/text_clean.py).
 """
 from . import llm, prompts
@@ -26,7 +26,7 @@ def _explanation(data: dict) -> dict:
 
 def match(resume: str, jd: str, model: str | None = None) -> dict:
     model = model or llm.default_model("match")
-    resume, jd = clean_text(resume), clean_text(jd)  # giong luc train (data/prepare_ml_data.py)
+    resume, jd = clean_text(resume), clean_text(jd)  # giong luc train (ml/prepare_data.py)
     data, _ = llm.chat_json(model, prompts.MATCH_SYSTEM, prompts.match_user(resume, jd))
     try:
         score = max(0, min(100, int(round(float(data.get("score", 0))))))

@@ -1,43 +1,121 @@
-"""Du lieu fine-tune LLM GIAI THICH (training/train_unsloth.py).
+"""Du lieu fine-tune LLM GIAI THICH (llm/train_unsloth.py).
 
-Tien xu ly GIONG ML (dung lai prepared_splits cua data/prepare_ml_data.py): tai dataset, lam sach,
-bo trung, chia theo CV 70/15/15 seed 42 -> cung cach chia CV voi ML (xem training/HUONG_DAN_CHIA_DATA.md).
-Khong doc data/ml/, chay doc lap:
+Tien xu ly (prepared_splits ben duoi, cung file): tai dataset, lam sach,
+bo trung, chia theo CV 70/15/15 seed 42 -> cung cach chia CV voi ML (xem llm/HUONG_DAN.md).
+Khong doc ml/data/, chay doc lap:
 
-    python data/prepare_llm_data.py --teacher gemini-flash --sleep 7
+    python llm/prepare_data.py --teacher gemini-flash --sleep 7
 
 Chon mau: trong moi tap, lay ngau nhien (seed 42) --n-train/--n-val/--n-test cap, khong can bang nhan.
 Uu tien cap da co dap an teacher trong cache.
 
-Moi dong data/llm/<split>.jsonl:
+Moi dong llm/data/<split>.jsonl:
     messages: system = EXPLAIN_SYSTEM; user = CV + JD (cat MAX_CHARS) + nhan;
               assistant = JSON {matched_skills, missing_skills, reason} do teacher viet
     gold_label, key (giong key ben ML)
 
-Teacher: dap an luu vao data/cache/teacher.jsonl theo key (khong vao git) -> khong bao gio goi lai.
+Teacher: dap an luu vao llm/data/cache/teacher.jsonl theo key (khong vao git) -> khong bao gio goi lai.
 429 -> cho roi thu lai; cho qua --max-wait -> het quota: dung, chay lai lenh de tiep tuc.
 JSON hong / thieu truong -> bo mau do (lay mau ke tiep).
 """
 import argparse
+import hashlib
 import json
 import random
 import re
 import sys
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"
+DATA = ROOT / "llm" / "data"
 CACHE = DATA / "cache" / "teacher.jsonl"
 sys.path.insert(0, str(ROOT / "backend"))
 load_dotenv(ROOT / "backend" / ".env")
 
 from app import llm, prompts  # noqa: E402
-from prepare_ml_data import prepared_splits  # noqa: E402
+from app.text_clean import clean_text  # noqa: E402
 
+# ---------- Tien xu ly + chia theo CV ----------
+DATASET = "cnamuangtoun/resume-job-description-fit"
+LABELS = ["Good Fit", "Potential Fit", "No Fit"]
+SPLITS = {"train": 0.70, "val": 0.15, "test": 0.15}
+SEED = 42
+
+
+def norm_label(raw: str) -> str:
+    raw = raw.lower()
+    if "no" in raw:
+        return "No Fit"
+    if "potential" in raw:
+        return "Potential Fit"
+    return "Good Fit"
+
+
+def row_key(resume: str, jd: str) -> str:
+    return hashlib.sha1((resume + "\x00" + jd).encode()).hexdigest()[:16]
+
+
+def load_rows() -> list[dict]:
+    from datasets import load_dataset
+
+    return [r for split in load_dataset(DATASET).values() for r in split]
+
+
+def dedup(rows: list[dict]) -> tuple[list[dict], int, int]:
+    """Gop theo cap da lam sach. Tra ve (rows, so dong trung bo, so cap mau thuan bo)."""
+    groups = defaultdict(list)
+    for r in rows:
+        groups[(r["resume"], r["jd"])].append(r)
+    out, dup, conflict = [], 0, 0
+    for g in groups.values():
+        if len({r["label"] for r in g}) > 1:
+            conflict += 1
+            continue
+        out.append(g[0])
+        dup += len(g) - 1
+    return out, dup, conflict
+
+
+def split_by_resume(rows: list[dict]) -> dict[str, list[dict]]:
+    """Chia theo CV, phan tang theo nhan chiem da so cua tung CV."""
+    by_cv = defaultdict(list)
+    for r in rows:
+        by_cv[r["resume"]].append(r)
+    strata = defaultdict(list)
+    for cv, g in by_cv.items():
+        strata[Counter(r["label"] for r in g).most_common(1)[0][0]].append(cv)
+
+    rng = random.Random(SEED)
+    assign = {}
+    for label in LABELS:
+        cvs = sorted(strata[label])
+        rng.shuffle(cvs)
+        n_val, n_test = round(len(cvs) * SPLITS["val"]), round(len(cvs) * SPLITS["test"])
+        for i, cv in enumerate(cvs):
+            assign[cv] = "test" if i < n_test else "val" if i < n_test + n_val else "train"
+    out = {s: [] for s in SPLITS}
+    for r in rows:
+        out[assign[r["resume"]]].append(r)
+    return out
+
+
+def prepared_splits() -> dict[str, list[dict]]:
+    """Tien xu ly dung chung cho ML va LLM: tai, lam sach, bo trung, chia theo CV.
+    Tra ve {"train": [...], "val": [...], "test": [...]}, moi dong {key, resume, jd, label}."""
+    raw = load_rows()
+    rows = [{"key": row_key(r["resume_text"], r["job_description_text"]),
+             "resume": clean_text(r["resume_text"]), "jd": clean_text(r["job_description_text"]),
+             "label": norm_label(r["label"])} for r in raw]
+    rows, dup, conflict = dedup(rows)
+    print(f"{len(raw)} cặp gốc -> {len(rows)} cặp (bỏ {dup} dòng trùng, {conflict} cặp mâu thuẫn nhãn)")
+    return split_by_resume(rows)
+
+
+# ---------- Tao du lieu fine-tune ----------
 MAX_CHARS = 4000  # cat CV/JD cho vua context cua model nho (giong backend/app/match.py)
 TEACHER_KEYS = ("matched_skills", "missing_skills", "reason")
 
@@ -118,12 +196,12 @@ def build(split: str, pool: list[dict], n: int, cache: dict, args) -> bool:
             picked.append(record(row, cache[row["key"]]))
             print(f"llm/{split}: {len(picked)}/{n}", flush=True)
 
-    out = DATA / "llm" / f"{split}.jsonl"
+    out = DATA / f"{split}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", encoding="utf-8") as f:  # ghi lai ca file: tat dinh tu ml/ + cache
+    with out.open("w", encoding="utf-8") as f:  # ghi lai ca file: tat dinh tu splits + cache
         for r in picked:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    print(f"data/llm/{split}.jsonl: {len(picked)}/{n} mẫu {dict(Counter(r['gold_label'] for r in picked))}")
+    print(f"llm/data/{split}.jsonl: {len(picked)}/{n} mẫu {dict(Counter(r['gold_label'] for r in picked))}")
     return ok
 
 
