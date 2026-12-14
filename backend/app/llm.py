@@ -32,6 +32,12 @@ MODELS: dict[str, dict] = {
         "api_key_env": "GROQ_API_KEY",
         "price": (0.15, 0.60),
     },
+    "groq-gpt-oss-20b": {  # nhanh hon 120b nhieu, du cho tool-calling + cham match
+        "base_url": "https://api.groq.com/openai/v1",
+        "model": "openai/gpt-oss-20b",
+        "api_key_env": "GROQ_API_KEY",
+        "price": (0.075, 0.30),
+    },
     "gemini-flash": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
         "model": "gemini-2.5-flash",  # 2.0-flash da bi Google ngung (404)
@@ -41,8 +47,13 @@ MODELS: dict[str, dict] = {
 }
 
 
+# Task can toc do (agent, cham match) mac dinh dung model nhanh
+_FAST_TASKS = {"agent", "match"}
+
+
 def default_model(task: str) -> str:
-    return os.getenv(f"{task.upper()}_MODEL", "groq-gpt-oss")
+    fallback = "groq-gpt-oss-20b" if task.lower() in _FAST_TASKS else "groq-gpt-oss"
+    return os.getenv(f"{task.upper()}_MODEL", fallback)
 
 
 def _price(name: str) -> tuple[float, float]:

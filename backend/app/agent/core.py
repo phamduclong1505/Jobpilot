@@ -9,9 +9,11 @@
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -145,23 +147,30 @@ def run_react(ctx: RunContext, system: str, user: str, tools: list[Tool],
         if not out.tool_calls:
             return AgentResult(out.content, "done", messages, stats)
 
+        # 1) kiem tra quyen/loop guard tuan tu (deterministic), 2) chay cac tool hop le song song
+        plan = []
         for c in out.tool_calls:
-            t0 = time.time()
             tool = by_name.get(c.name)
             sig = (c.name, c.arguments.strip())
             seen[sig] += 1
-            blocked = None
-            cost = 0.0
-            try:
-                if not tool:
-                    raise ValueError(f"unknown tool '{c.name}'. Available: {list(by_name)}")
-                if tool.max_calls is not None and calls_per_tool[c.name] >= tool.max_calls:
-                    blocked = "call_limit"
-                    raise PermissionError(f"tool '{c.name}' call limit ({tool.max_calls}) reached")
-                if seen[sig] > 2:
-                    blocked = "repeat"
-                    raise RuntimeError("identical call repeated 3 times; change arguments or finish")
+            err, blocked = None, None
+            if not tool:
+                err = ValueError(f"unknown tool '{c.name}'. Available: {list(by_name)}")
+            elif tool.max_calls is not None and calls_per_tool[c.name] >= tool.max_calls:
+                blocked = "call_limit"
+                err = PermissionError(f"tool '{c.name}' call limit ({tool.max_calls}) reached")
+            elif seen[sig] > 2:
+                blocked = "repeat"
+                err = RuntimeError("identical call repeated 3 times; change arguments or finish")
+            else:
                 calls_per_tool[c.name] += 1
+            plan.append((c, tool, err, blocked))
+
+        def _exec(c, tool, err):
+            t0, cost = time.time(), 0.0
+            try:
+                if err:
+                    raise err
                 with llm.track_usage() as tu:  # LLM goi long trong tool (vd. match_resume)
                     try:
                         result, ok = tool.call(c.arguments), True
@@ -171,6 +180,20 @@ def run_react(ctx: RunContext, system: str, user: str, tools: list[Tool],
                 result, ok = {"error": "invalid arguments", "details": e.errors(include_url=False)}, False
             except Exception as e:  # loi tool -> observation de LLM tu sua
                 result, ok = {"error": f"{type(e).__name__}: {e}"}, False
+            return result, ok, cost, time.time() - t0
+
+        runnable = [p for p in plan if p[2] is None]
+        if len(runnable) > 1:
+            with ThreadPoolExecutor(max_workers=min(4, len(runnable))) as pool:
+                futs = {id(p): pool.submit(contextvars.copy_context().run, _exec, p[0], p[1], None)
+                        for p in runnable}
+                done = {k: f.result() for k, f in futs.items()}
+        else:
+            done = {}
+
+        for p in plan:
+            c, tool, err, blocked = p
+            result, ok, cost, dt = done[id(p)] if id(p) in done else _exec(c, tool, err)
             content = json.dumps(result, ensure_ascii=False, default=str)
             if c.name in stats:
                 st = stats[c.name]
@@ -178,7 +201,7 @@ def run_react(ctx: RunContext, system: str, user: str, tools: list[Tool],
                 st["failed"] += 0 if ok or blocked else 1
                 st["blocked"] += 1 if blocked else 0
             ctx.event("tool", name=c.name, args=_safe_json(c.arguments), ok=ok, blocked=blocked,
-                      ms=round((time.time() - t0) * 1000), cost=round(cost, 6), result=content[:500])
+                      ms=round(dt * 1000), cost=round(cost, 6), result=content[:500])
             messages.append({"role": "tool", "tool_call_id": c.id, "content": content[:MAX_OBS]})
 
     # het ngan sach: 1 luot cuoi khong tool de tong ket nhung gi da co
