@@ -18,15 +18,18 @@ LORA = os.getenv("LORA_REPO", "phamduclong/jobpilot-qwen2.5-1.5b-lora")
 
 tok = AutoTokenizer.from_pretrained(LORA)  # chat template giong luc train
 model = AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=torch.bfloat16)
-model = PeftModel.from_pretrained(model, LORA).merge_and_unload().to("cuda").eval()
+# ZeroGPU: luc khoi dong chua co GPU that -> nap + merge LoRA tren CPU, .to("cuda") do spaces xu ly
+model = PeftModel.from_pretrained(model, LORA, torch_device="cpu").merge_and_unload().to("cuda").eval()
 
 
 @spaces.GPU(duration=60)
 def chat(messages_json: str, temperature: float = 0.2) -> str:
     messages = json.loads(messages_json)
-    ids = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt").to("cuda")
+    enc = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt",
+                                  return_dict=True).to("cuda")
+    ids = enc["input_ids"]
     sample = temperature > 0
-    out = model.generate(ids, max_new_tokens=768, do_sample=sample, temperature=temperature if sample else None,
+    out = model.generate(**enc, max_new_tokens=768, do_sample=sample, temperature=temperature if sample else None,
                          top_p=0.9 if sample else None, pad_token_id=tok.eos_token_id)
     return tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)
 

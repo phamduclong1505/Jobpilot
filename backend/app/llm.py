@@ -155,7 +155,7 @@ def _complete_gradio(name: str, space: str, messages: list[dict], temperature: f
     from gradio_client import Client
 
     if space not in _gradio_clients:
-        _gradio_clients[space] = Client(space, hf_token=os.getenv("HF_TOKEN") or None, verbose=False)
+        _gradio_clients[space] = Client(space, token=os.getenv("HF_TOKEN") or None, verbose=False)
     start = time.time()
     text = _gradio_clients[space].predict(json.dumps(messages, ensure_ascii=False), temperature, api_name="/chat")
     latency = time.time() - start
