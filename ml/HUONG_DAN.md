@@ -1,6 +1,6 @@
 # ML: classifier Match
 
-CV + JD → **Fit / No Fit** và điểm `100·P(Fit)`. Chạy offline (không LLM). Tiến độ: [TIEN_DO_ML.md](TIEN_DO_ML.md).
+CV + JD → **Fit / No Fit** và điểm `100·P(Fit)`. Chạy offline (không LLM).
 
 ## Chạy
 ```
@@ -31,5 +31,21 @@ Không dùng feature chỉ phụ thuộc JD (model sẽ nhớ JD).
 
 ## Model
 Random Forest của scikit-learn (`RandomForestClassifier`): 500 cây CART chia nút theo Gini, bootstrap, class balanced. Grid 36 bộ (`max_leaf_nodes`, `min_samples_leaf`, `max_features`) chọn theo balanced acc trên val, hoà thì lấy AUC cao hơn; sau đó train lại bộ đã chọn trên train+val.
-`meta.json` ghi tham số theo tên của `RandomForestClassifier`. Kết quả hiện tại: [TIEN_DO_ML.md](TIEN_DO_ML.md).
+`meta.json` ghi tham số theo tên của `RandomForestClassifier`.
 Lưu `rf.joblib` + `meta.json`; đọc lại bằng `joblib.load(...)` (cần scikit-learn), `predict_proba(X)[:, 1]` = P(Fit).
+
+## Kết quả
+Chưa đưa vào backend (app vẫn dùng LLM ra nhãn).
+
+**Val** (14/12/2026, nhãn Fit / No Fit, ngưỡng P(Fit) ≥ 0.5). Tham số chọn: 1024 lá, 2 mẫu/lá, colsample 0.6; model lưu là bản train lại trên train+val (6868 mẫu).
+
+| Balanced acc | AUC | Recall Fit / No Fit |
+|---|---|---|
+| 66.7% | 0.716 | 64% / 70% |
+
+Đoán bừa: 50%. Mọi bộ tham số tốt đều quanh 66–67% → giới hạn nằm ở features, không ở tham số.
+Số trên đo bằng bản LightGBM (`boosting_type="rf"`); `train.py` đã chuyển sang `RandomForestClassifier` nhưng chưa train lại → cần chạy lại để cập nhật (kèm macro-F1, độ quan trọng feature).
+
+**Test:** chưa đo. Chạy `python ml/train.py --test` 1 lần khi đã chốt model.
+
+**Tiếp theo:** cải thiện features, rồi đo test.

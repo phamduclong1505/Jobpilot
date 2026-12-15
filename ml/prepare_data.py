@@ -1,23 +1,11 @@
-"""Buoc 1 classifier Match (ml/HUONG_DAN.md): tai, lam sach, bo trung, chia theo CV -> ml/data/{train,val,test}.jsonl.
-Xem ml/HUONG_DAN.md.
+"""Buoc 1 classifier Match: tai, lam sach, bo trung, chia theo CV -> ml/data/{train,val,test}.jsonl.
 
-Dataset: cnamuangtoun/resume-job-description-fit (resume_text, job_description_text, label),
-8000 cap, chi 643 CV va 351 JD khac nhau. Khong goi API, chay ~1 phut:
+    python ml/prepare_data.py     # ~1 phut, khong goi API
 
-    python ml/prepare_data.py     # ghi ml/data/
-
-Xu ly:
-1. Lam sach van ban (backend/app/text_clean.py, dung chung voi backend): chuan hoa ky tu la (\\xa0, zero-width, gach noi dac biet...),
-   tach tieu de dinh lien noi dung ("SkillsJava" -> "Skills\\nJava"), gop khoang trang.
-2. Bo trung: cap CV-JD trung nhau giu 1; cap trung nhung nhan mau thuan -> bo het.
-3. Chia THEO CV (khong CV nao nam o 2 tap), phan tang theo nhan chiem da so cua CV, seed 42:
-   train ~70% / val ~15% / test ~15% so CV.
-
-Output (ml/data/, khong vao git, sinh lai duoc): train.jsonl, val.jsonl, test.jsonl
-Moi dong: {key, resume, jd, label}. key = sha1 cua cap CV-JD GOC (chua lam sach), on dinh
-qua cac phien ban lam sach -> llm/prepare_data.py dung lai dap an teacher theo key.
+Dataset cnamuangtoun/resume-job-description-fit. Lam sach bang backend/app/text_clean.py; bo cap trung
+(nhan mau thuan -> bo het); chia THEO CV 70/15/15, phan tang theo nhan, seed 42 (xem ml/HUONG_DAN.md).
+Moi dong: {key, resume, jd, label}; key = sha1 cap CV-JD goc (llm/prepare_data.py dung cung key).
 """
-import argparse
 import hashlib
 import json
 import random
@@ -105,14 +93,11 @@ def prepared_splits() -> dict[str, list[dict]]:
 
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--out", type=Path, default=ROOT / "ml" / "data")
-    args = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
-
-    args.out.mkdir(parents=True, exist_ok=True)
+    out = ROOT / "ml" / "data"
+    out.mkdir(parents=True, exist_ok=True)
     for name, part in prepared_splits().items():
-        with (args.out / f"{name}.jsonl").open("w", encoding="utf-8") as f:
+        with (out / f"{name}.jsonl").open("w", encoding="utf-8") as f:
             for r in part:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
         n_cv = len({r["resume"] for r in part})

@@ -1,10 +1,11 @@
 """Du lieu fine-tune LLM GIAI THICH (llm/train_unsloth.py).
 
-Tien xu ly (prepared_splits ben duoi, cung file): tai dataset, lam sach,
-bo trung, chia theo CV 70/15/15 seed 42 -> cung cach chia CV voi ML (xem llm/HUONG_DAN.md).
-Khong doc ml/data/, chay doc lap:
+Tien xu ly + chia theo CV giong het ml/prepare_data.py (code chep lai, chay doc lap voi ml/), roi gop nhan Fit / No Fit.
 
-    python llm/prepare_data.py --teacher gemini-flash --sleep 7
+    python llm/prepare_data.py
+
+Du lieu da tao xong (train 828 / val 98 / test 98; teacher gemini-flash + groq-gpt-oss,
+ghi trong cache). Chay lai lenh tren chi doc cache -> ra dung cac file hien tai, khong goi teacher.
 
 Chon mau: trong moi tap, lay ngau nhien (seed 42) --n-train/--n-val/--n-test cap, khong can bang nhan.
 Uu tien cap da co dap an teacher trong cache.
@@ -15,14 +16,12 @@ Moi dong llm/data/<split>.jsonl:
     gold_label (Fit / No Fit), key (giong key ben ML)
 
 Teacher: dap an luu vao llm/data/cache/teacher.jsonl theo key (khong vao git) -> khong bao gio goi lai.
-429 -> cho roi thu lai; cho qua --max-wait -> het quota: dung, chay lai lenh de tiep tuc.
-JSON hong / thieu truong -> bo mau do (lay mau ke tiep).
+Teacher loi / JSON thieu truong -> bo mau do (lay mau ke tiep).
 """
 import argparse
 import hashlib
 import json
 import random
-import re
 import sys
 import time
 from collections import Counter, defaultdict
@@ -39,7 +38,7 @@ load_dotenv(ROOT / "backend" / ".env")
 from app import llm, prompts  # noqa: E402
 from app.text_clean import clean_text  # noqa: E402
 
-# ---------- Tien xu ly + chia theo CV ----------
+# ---------- Tien xu ly + chia theo CV (giong het ml/prepare_data.py) ----------
 DATASET = "cnamuangtoun/resume-job-description-fit"
 LABELS = ["Good Fit", "Potential Fit", "No Fit"]  # nhan goc dataset, chi dung de bo trung + chia
 BINARY = {"Good Fit": "Fit", "Potential Fit": "Fit", "No Fit": "No Fit"}  # nhan dung de fine-tune
@@ -105,15 +104,13 @@ def split_by_resume(rows: list[dict]) -> dict[str, list[dict]]:
 
 
 def prepared_splits() -> dict[str, list[dict]]:
-    """Tien xu ly dung chung cho ML va LLM: tai, lam sach, bo trung, chia theo CV.
-    Tra ve {"train": [...], "val": [...], "test": [...]}, moi dong {key, resume, jd, label}."""
+    """Tai, lam sach, bo trung, chia theo 3 nhan goc (giong het ml/), roi gop Good/Potential Fit -> Fit."""
     raw = load_rows()
     rows = [{"key": row_key(r["resume_text"], r["job_description_text"]),
              "resume": clean_text(r["resume_text"]), "jd": clean_text(r["job_description_text"]),
              "label": norm_label(r["label"])} for r in raw]
     rows, dup, conflict = dedup(rows)
     print(f"{len(raw)} cặp gốc -> {len(rows)} cặp (bỏ {dup} dòng trùng, {conflict} cặp mâu thuẫn nhãn)")
-    # Bo trung + chia theo 3 nhan goc (giong het ml/) roi moi gop: Good/Potential Fit -> Fit.
     splits = split_by_resume(rows)
     for part in splits.values():
         for r in part:
@@ -124,10 +121,6 @@ def prepared_splits() -> dict[str, list[dict]]:
 # ---------- Tao du lieu fine-tune ----------
 MAX_CHARS = 4000  # cat CV/JD cho vua context cua model nho (giong backend/app/match.py)
 TEACHER_KEYS = ("matched_skills", "missing_skills", "reason")
-
-
-class QuotaExhausted(Exception):
-    pass
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -152,73 +145,49 @@ def record(row: dict, target: dict) -> dict:
     }
 
 
-def teacher_target(teacher: str, user: str, max_wait: float) -> dict:
-    waited = 0.0
-    while True:
-        try:
-            data, _ = llm.chat_json(teacher, prompts.EXPLAIN_SYSTEM, user)
-            break
-        except Exception as e:
-            msg = str(e)
-            if "429" not in msg:
-                raise
-            m = re.search(r"try again in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s", msg)
-            wait = (int(m[1] or 0) * 3600 + int(m[2] or 0) * 60 + float(m[3]) + 2) if m else 60
-            if waited + wait > max_wait:
-                raise QuotaExhausted(msg[:200]) from e
-            print(f"  rate-limited, waiting {wait:.0f}s", flush=True)
-            time.sleep(wait)
-            waited += wait
+def teacher_target(teacher: str, user: str) -> dict:
+    data, _ = llm.chat_json(teacher, prompts.EXPLAIN_SYSTEM, user)
     if not isinstance(data, dict) or not set(TEACHER_KEYS) <= data.keys():
-        raise ValueError(f"teacher thieu truong: {sorted(data) if isinstance(data, dict) else type(data)}")
+        raise ValueError("teacher thieu truong")
     return {k: data[k] for k in TEACHER_KEYS}
 
 
-def build(split: str, pool: list[dict], n: int, cache: dict, args) -> bool:
+def build(split: str, pool: list[dict], n: int, cache: dict, args):
     rows = list(pool)
-    random.Random(42).shuffle(rows)
-    rows.sort(key=lambda r: r["key"] not in cache)  # dap an co san truoc; sort on dinh giu thu tu ngau nhien
+    random.Random(SEED).shuffle(rows)
+    rows.sort(key=lambda r: r["key"] not in cache)  # mau da co dap an teacher truoc
 
-    picked, ok = [], True
+    picked = []
     with CACHE.open("a", encoding="utf-8") as cf:
         for row in rows:
             if len(picked) >= n:
                 break
             if row["key"] not in cache:
                 try:
-                    target = teacher_target(args.teacher, user_prompt(row), args.max_wait)
-                except QuotaExhausted as e:
-                    print(f"Het quota teacher ({e}). Chay lai lenh de tiep tuc.")
-                    ok = False
-                    break
+                    target = teacher_target(args.teacher, user_prompt(row))
                 except Exception as e:
                     print(f"  teacher loi, bo qua mau {row['key']}: {str(e)[:120]}")
-                    time.sleep(args.sleep)
                     continue
-                time.sleep(args.sleep)  # ton trong rate limit cua goi free
+                finally:
+                    time.sleep(args.sleep)  # rate limit goi free
                 cache[row["key"]] = target
-                cf.write(json.dumps({"key": row["key"], "target": target}, ensure_ascii=False) + "\n")
-                cf.flush()
+                cf.write(json.dumps({"key": row["key"], "teacher": args.teacher, "target": target},
+                                    ensure_ascii=False) + "\n")
             picked.append(record(row, cache[row["key"]]))
-            print(f"llm/{split}: {len(picked)}/{n}", flush=True)
 
-    out = DATA / f"{split}.jsonl"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", encoding="utf-8") as f:  # ghi lai ca file: tat dinh tu splits + cache
+    with (DATA / f"{split}.jsonl").open("w", encoding="utf-8") as f:
         for r in picked:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     print(f"llm/data/{split}.jsonl: {len(picked)}/{n} mẫu {dict(Counter(r['gold_label'] for r in picked))}")
-    return ok
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--teacher", required=True, help="model trong backend/app/llm.py, vd gemini-flash")
-    p.add_argument("--n-train", type=int, default=1200)
-    p.add_argument("--n-val", type=int, default=150)
-    p.add_argument("--n-test", type=int, default=150)
-    p.add_argument("--sleep", type=float, default=2.0)
-    p.add_argument("--max-wait", type=float, default=900, help="giay toi da cho 1 mau khi bi 429")
+    p.add_argument("--teacher", default="gemini-flash", help="model trong backend/app/llm.py")
+    p.add_argument("--n-train", type=int, default=828)
+    p.add_argument("--n-val", type=int, default=98)
+    p.add_argument("--n-test", type=int, default=98)
+    p.add_argument("--sleep", type=float, default=7.0)
     args = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -227,9 +196,7 @@ def main():
     print(f"cache: {len(cache)} đáp án teacher")
     splits = prepared_splits()
     for split, n in (("train", args.n_train), ("val", args.n_val), ("test", args.n_test)):
-        if not build(split, splits[split], n, cache, args):
-            return
-    print("Done.")
+        build(split, splits[split], n, cache, args)
 
 
 if __name__ == "__main__":

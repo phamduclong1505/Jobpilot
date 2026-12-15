@@ -1,16 +1,9 @@
-"""Tao bang 8 features offline cho classifier MATCH (train: ml/train.py). Theo ml/HUONG_DAN.md.
+"""Buoc 2: 8 features moi cap CV-JD -> ml/data/features/{train,val,test}.csv (+ skill_vocab.json).
 
-    python ml/prepare_data.py        # neu chua co ml/data/
-    python ml/build_features.py
+    python ml/build_features.py   # can ml/data/*.jsonl tu prepare_data.py
 
-Luong:
-1. Doc ml/data/{train,val,test}.jsonl (da lam sach, chia theo CV; ml/HUONG_DAN.md).
-2. Vocab skill gom tu muc Skills cua CV tap TRAIN (khong nhin val/test) -> ml/data/features/skill_vocab.json.
-3. Embedding moi cau CV/JD bang bge-small (onnxruntime, CPU). Cache: ml/data/cache/emb_bge_small.npz
-   (lan dau ~10 phut, sau do vai giay).
-4. Tinh features (logic: backend/app/match_features.py, dung chung voi backend) cho moi cap
-   -> ml/data/features/{train,val,test}.csv (khong vao git, sinh lai duoc).
-Khong goi LLM.
+Vocab skill chi lay tu CV tap train. Embedding cau bang bge-small, cache ml/data/cache/emb_bge_small.npz
+(lan dau ~10 phut). Logic features dung chung voi backend: backend/app/match_features.py.
 """
 import csv
 import json
@@ -80,7 +73,6 @@ def main():
     save_cache(cache_path, emb.cache)
 
     X = {}
-    FEATURES.mkdir(parents=True, exist_ok=True)
     for s, rows in splits.items():
         X[s] = np.stack([pair_features(r["resume"], r["jd"], sent_emb[r["resume"]], sent_emb[r["jd"]], vocab)
                          for r in rows])
