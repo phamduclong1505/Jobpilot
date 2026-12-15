@@ -1,0 +1,6 @@
+# wheel CPU dung san (khong phai build C++ tren Space)
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+llama-cpp-python==0.3.2
+huggingface_hub
+fastapi
+uvicorn
