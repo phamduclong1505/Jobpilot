@@ -27,6 +27,14 @@ Code: [backend/app/rag/](backend/app/rag/), [agent/core.py](backend/app/agent/co
 | Hỏi đáp (12 câu) | faithfulness 0.88–0.93, 0 trích dẫn sai, chống injection 1/1 |
 | Agent (4 task) | 2/4 đạt, ~$0.004/task (lỗi chủ yếu do rate limit Groq free) |
 
+### ML / DL
+| Model | Dữ liệu | Kết quả |
+|---|---|---|
+| Match classifier (Random Forest, 500 cây, 8 features) | val 1.290 cặp CV–JD, chia theo CV | balanced acc **66.7%**, macro-F1 0.666, AUC 0.716; recall No Fit 0.70 / Fit 0.64 |
+| Qwen2.5-1.5B + LoRA (viết giải thích) | train 828, val 98 | eval loss 1.36 → **0.74**, perplexity 3.89 → **2.10** (so với base) |
+
+Test set của classifier chưa đo (để dành 1 lần khi chốt model). Số liệu: [meta.json](backend/models/match/meta.json), [metrics.json](llm/metrics.json).
+
 ## Chạy local
 ```bash
 cd backend && python -m venv .venv && .venv\Scripts\activate
