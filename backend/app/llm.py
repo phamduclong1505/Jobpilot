@@ -20,7 +20,8 @@ from pydantic import BaseModel, ValidationError
 
 # Gia USD / 1M token (input, output). Gia tham khao, ghi de bang env <NAME>_PRICE="in,out".
 MODELS: dict[str, dict] = {
-    "jobpilot-ft": {
+    "jobpilot-ft": {  # FT_SPACE (HF Space ZeroGPU, llm/serving) hoac server OpenAI-compatible tai FT_BASE_URL
+        "gradio_space": os.getenv("FT_SPACE"),
         "base_url": os.getenv("FT_BASE_URL", "http://localhost:8080/v1"),
         "model": "jobpilot-ft",
         "api_key_env": None,
@@ -146,9 +147,28 @@ def _client(name: str) -> tuple[OpenAI, str]:
     return OpenAI(base_url=cfg["base_url"], api_key=key or "none", timeout=120, max_retries=retries), cfg["model"]
 
 
+_gradio_clients: dict[str, Any] = {}
+
+
+def _complete_gradio(name: str, space: str, messages: list[dict], temperature: float) -> Completion:
+    """Model tren HF Space Gradio (ZeroGPU): API "/chat"(messages_json, temperature) -> text. Khong ho tro tools."""
+    from gradio_client import Client
+
+    if space not in _gradio_clients:
+        _gradio_clients[space] = Client(space, hf_token=os.getenv("HF_TOKEN") or None, verbose=False)
+    start = time.time()
+    text = _gradio_clients[space].predict(json.dumps(messages, ensure_ascii=False), temperature, api_name="/chat")
+    latency = time.time() - start
+    _record(Call(name, 0, 0, 0.0, latency))  # Space khong tra so token
+    return Completion(content=str(text), tool_calls=[], latency=latency)
+
+
 def complete(name: str, messages: list[dict], tools: list[dict] | None = None,
              temperature: float = 0.2) -> Completion:
     """Diem goi LLM duy nhat cua ca app (test monkeypatch ham nay)."""
+    space = MODELS.get(name, {}).get("gradio_space")
+    if space:
+        return _complete_gradio(name, space, messages, temperature)
     client, model = _client(name)
     kwargs: dict[str, Any] = {"model": model, "temperature": temperature, "messages": messages}
     if tools:

@@ -17,7 +17,9 @@ services:
         sync: false
       - key: CORS_ORIGIN_REGEX
         value: https://jobpilot-[a-z0-9-]+-phamduclong1505s-projects\.vercel\.app
-      - key: FT_BASE_URL
+      - key: FT_SPACE
+        value: phamduclong/jobpilot-model
+      - key: HF_TOKEN
         sync: false
       - key: PARSE_MODEL
         value: groq-gpt-oss

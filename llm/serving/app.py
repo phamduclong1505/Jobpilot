@@ -1,46 +1,44 @@
-"""Server model fine-tune JobPilot cho HF Space Gradio (free): API OpenAI-compatible tai /v1 + trang chat thu tai /.
+"""Server model fine-tune JobPilot cho HF Space Gradio + ZeroGPU.
 
-Model GGUF tai tu HF Hub (GGUF_REPO, file *Q4_K_M.gguf). Chay tuan tu (1 request/lan, CPU 2 nhan).
+Qwen2.5-1.5B-Instruct (bf16) + LoRA da fine-tune (llm/train_unsloth.py), merge 1 lan luc khoi dong.
+GPU chi cap trong ham @spaces.GPU. API Gradio "/chat": (messages_json, temperature) -> text tra loi.
+Backend goi bang gradio_client (app/llm.py, bien FT_SPACE).
 """
+import json
 import os
-import threading
-import time
-import uuid
 
 import gradio as gr
-import uvicorn
-from fastapi import FastAPI
-from llama_cpp import Llama
+import spaces
+import torch
+from peft import PeftModel
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
-REPO = os.getenv("GGUF_REPO", "phamduclong/jobpilot-qwen2.5-1.5b-GGUF")
-NAME = "jobpilot-ft"
+BASE = os.getenv("BASE_MODEL", "Qwen/Qwen2.5-1.5B-Instruct")
+LORA = os.getenv("LORA_REPO", "phamduclong/jobpilot-qwen2.5-1.5b-lora")
 
-llm = Llama.from_pretrained(REPO, filename="*Q4_K_M.gguf", n_ctx=8192, n_threads=2, verbose=False)
-lock = threading.Lock()
-api = FastAPI()
-
-
-@api.get("/v1/models")
-def models():
-    return {"object": "list", "data": [{"id": NAME, "object": "model", "owned_by": "jobpilot"}]}
+tok = AutoTokenizer.from_pretrained(LORA)  # chat template giong luc train
+model = AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=torch.bfloat16)
+model = PeftModel.from_pretrained(model, LORA).merge_and_unload().to("cuda").eval()
 
 
-@api.post("/v1/chat/completions")
-def chat(body: dict):
-    with lock:
-        out = llm.create_chat_completion(messages=body["messages"],
-                                         temperature=float(body.get("temperature", 0.2)),
-                                         max_tokens=body.get("max_tokens") or 1024)
-    out.update(id=f"chatcmpl-{uuid.uuid4().hex[:12]}", model=NAME, created=int(time.time()))
-    return out
+@spaces.GPU(duration=60)
+def chat(messages_json: str, temperature: float = 0.2) -> str:
+    messages = json.loads(messages_json)
+    ids = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt").to("cuda")
+    sample = temperature > 0
+    out = model.generate(ids, max_new_tokens=768, do_sample=sample, temperature=temperature if sample else None,
+                         top_p=0.9 if sample else None, pad_token_id=tok.eos_token_id)
+    return tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)
 
 
-def ui_chat(message, history):
-    msgs = [*history, {"role": "user", "content": message}]
-    return chat({"messages": msgs})["choices"][0]["message"]["content"]
-
-
-app = gr.mount_gradio_app(api, gr.ChatInterface(ui_chat, type="messages", title="JobPilot FT"), path="/")
+demo = gr.Interface(
+    chat,
+    [gr.Textbox(label="messages (JSON list OpenAI)", lines=8,
+                value='[{"role": "user", "content": "hi"}]'),
+     gr.Slider(0, 1, value=0.2, label="temperature")],
+    gr.Textbox(label="output"),
+    title="JobPilot FT", api_name="chat",
+)
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=7860)
+    demo.launch()
