@@ -21,8 +21,8 @@ services:
         sync: false
       - key: PARSE_MODEL
         value: groq-gpt-oss
-      - key: MATCH_MODEL
-        value: groq-gpt-oss
+      - key: EXPLAIN_MODEL
+        value: jobpilot-ft
       - key: WRITE_MODEL
         value: groq-gpt-oss
       - key: CRITIC_MODEL

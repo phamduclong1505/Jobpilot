@@ -8,19 +8,6 @@ Return ONLY a JSON object with keys:
 "education" (list of strings).
 Use only information present in the resume. Use empty values if missing."""
 
-MATCH_SYSTEM = """You evaluate how well a resume fits a job description.
-Return ONLY a JSON object with keys:
-"label" (one of "Fit", "No Fit"),
-"score" (integer 0-100),
-"matched_skills" (list of strings),
-"missing_skills" (list of strings),
-"reason" (one or two sentences)."""
-
-
-def match_user(resume: str, jd: str) -> str:
-    return f"RESUME:\n{resume}\n\nJOB DESCRIPTION:\n{jd}"
-
-
 # Match 2 buoc: classifier (ML) quyet dinh nhan, LLM chi giai thich nhan do.
 # Luc train, nhan la nhan goc cua dataset; luc chay, nhan lay tu classifier.
 EXPLAIN_SYSTEM = """A classifier has already decided how well a resume fits a job description.

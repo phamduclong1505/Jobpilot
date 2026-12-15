@@ -32,7 +32,7 @@ MODELS: dict[str, dict] = {
         "api_key_env": "GROQ_API_KEY",
         "price": (0.15, 0.60),
     },
-    "groq-gpt-oss-20b": {  # nhanh hon 120b nhieu, du cho tool-calling + cham match
+    "groq-gpt-oss-20b": {  # nhanh hon 120b nhieu, du cho tool-calling
         "base_url": "https://api.groq.com/openai/v1",
         "model": "openai/gpt-oss-20b",
         "api_key_env": "GROQ_API_KEY",
@@ -53,8 +53,8 @@ MODELS: dict[str, dict] = {
 }
 
 
-# Task can toc do (agent, cham match) mac dinh dung model nhanh
-_FAST_TASKS = {"agent", "match"}
+# Task can toc do (agent) mac dinh dung model nhanh
+_FAST_TASKS = {"agent"}
 
 
 def default_model(task: str) -> str:

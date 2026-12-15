@@ -14,7 +14,7 @@ P(Fit) = trung binh xac suat cua cac cay.
   chon bo co balanced accuracy cao nhat tren val (bang nhau thi lay AUC cao hon).
   RF lay trung binh nhieu cay nen chiu duoc cay sau: grid nghieng ve nhieu la, it mau/la.
 - Model cuoi: train lai bo tham so da chon tren train+val (them du lieu, khong doi tham so).
-Output (ml/data/model/, khong vao git):
+Output (backend/models/match/, VAO git: backend doc tu day, Docker dong goi kem):
 - rf.joblib: model sklearn, doc lai bang joblib.load(...).predict_proba(X)[:, 1] -> P(Fit) (can scikit-learn).
 - meta.json: ten va thu tu features, nhan, tham so, so cay, ket qua, skill vocab (backend can de do skill).
 """
@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app.match_features import FEATURE_NAMES  # noqa: E402
 
 FEATURES = ROOT / "ml" / "data" / "features"
-MODEL_DIR = ROOT / "ml" / "data" / "model"
+MODEL_DIR = ROOT / "backend" / "models" / "match"
 LABELS = ["No Fit", "Fit"]  # 0, 1
 FIT = {"Good Fit", "Potential Fit"}
 SEED = 42

@@ -3,8 +3,8 @@
 #   FT_BASE_URL=https://<user>-<space>.hf.space/v1
 FROM ghcr.io/ggml-org/llama.cpp:server
 
-# TODO: doi thanh repo GGUF cua ban (output cua llm/train_unsloth.py)
-ENV HF_REPO=your-hf-username/jobpilot-qwen2.5-1.5b-GGUF:Q4_K_M
+# Repo GGUF do llm/train_unsloth.py push len
+ENV HF_REPO=phamduclong/jobpilot-qwen2.5-1.5b-GGUF:Q4_K_M
 
 EXPOSE 7860
 ENTRYPOINT []

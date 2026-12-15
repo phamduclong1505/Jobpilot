@@ -96,22 +96,21 @@ def test_citation_check():
     assert len(c["uncited_sentences"]) == 1
 
 
-def test_match_single_llm_call(fake_llm):
-    from app import prompts
-    from app.match import match
-    fake = fake_llm(['{"label": "Fit", "score": 62, "matched_skills": ["Go"],'
-                     ' "missing_skills": ["Kubernetes"], "reason": "ok"}'])
-    res = match("cv", "jd")
-    assert fake.calls[0]["messages"][0]["content"] == prompts.MATCH_SYSTEM
-    assert res == {"label": "Fit", "score": 62, "matched_skills": ["Go"],
-                   "missing_skills": ["Kubernetes"], "summary": "ok"}
+def test_match_ml_label_ft_explains(fake_llm, monkeypatch):
+    """ML ra nhan + diem, model fine-tune chi giai thich."""
+    from app import match as m, prompts
 
+    class FakeClf:
+        def p_fit(self, cv, jd):
+            return 0.31
 
-def test_match_sanitizes_bad_output(fake_llm):
-    from app.match import match
-    fake_llm(['{"label": "Great", "score": 150}'])
-    res = match("cv", "jd")
-    assert res["score"] == 100 and res["label"] == "Fit" and res["missing_skills"] == []
+    monkeypatch.setattr(m, "classifier", lambda: FakeClf())
+    fake = fake_llm(['{"matched_skills": ["Go"], "missing_skills": ["Kubernetes"], "reason": "lacks k8s"}'])
+    res = m.match("cv", "jd")
+    msgs = fake.calls[0]["messages"]
+    assert msgs[0]["content"] == prompts.EXPLAIN_SYSTEM and "FIT LABEL: No Fit" in msgs[1]["content"]
+    assert res == {"label": "No Fit", "score": 31, "matched_skills": ["Go"],
+                   "missing_skills": ["Kubernetes"], "summary": "lacks k8s"}
 
 
 def test_career_agent_end_to_end(fake_llm, fixture_index):
