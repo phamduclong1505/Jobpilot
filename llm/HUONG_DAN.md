@@ -17,10 +17,13 @@ Output: adapter + GGUF q4_k_m trên HF Hub → chạy bằng [serving/](serving/
 ## 3. Đánh giá (chưa có script)
 Trên test: JSON hợp lệ, skill có thật trong CV/JD, `reason` khớp nhãn, độ trễ. So với Qwen gốc và teacher.
 
-## Tiến độ (15/12/2026)
-| Bước | Trạng thái |
-|---|---|
-| 1. Dữ liệu | ✅ train 828, val 98, test 98 |
-| 2. Fine-tune | ⏸ script sẵn, chưa chạy |
-| 3. Eval | ⏸ chưa có script |
-| 4. Deploy GGUF | ⏸ |
+## Kết quả 
+Fine-tune trên Kaggle T4, đánh giá trên val (98 mẫu, chia theo CV), chỉ tính trên phần câu trả lời. Chi tiết: [metrics.json](metrics.json).
+
+| | Qwen2.5-1.5B gốc | Sau fine-tune |
+|---|---|---|
+| eval_loss | 1.360 | **0.742** |
+| Perplexity | 3.89 | **2.10** (giảm 46%) |
+| P(token đúng) trung bình nhân (= 1/perplexity) | ~26% | **~48%** |
+
+Perplexity = e^loss, luôn ≥ 1 (1 là hoàn hảo): tương đương model phân vân giữa ~N token cho mỗi bước. Chỉ đo mức giống đáp án teacher, chưa đo độ đúng: JSON hợp lệ, skill có thật... là phần Đánh giá (mục 3), chưa làm.

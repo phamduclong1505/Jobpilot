@@ -1,0 +1,10 @@
+{
+  "base_model": "unsloth/Qwen2.5-1.5B-Instruct",
+  "hf_repo": "phamduclong/jobpilot-qwen2.5-1.5b",
+  "train_samples": 828,
+  "val_samples": 98,
+  "baseline_eval_loss": 1.3594999313354492,
+  "baseline_perplexity": 3.8942454246906975,
+  "eval_loss": 0.7418321371078491,
+  "eval_perplexity": 2.099779075616459
+}

@@ -15,6 +15,10 @@ Ket qua: adapter LoRA + file GGUF (q4_k_m) tren HF Hub, dung cho llm/serving/.
 import math
 import os
 
+# Kaggle chi con "GPU T4 x2"; Unsloth khong ho tro multi-GPU -> chi dung GPU 0.
+# Phai dat TRUOC khi import torch/unsloth.
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+
 from datasets import load_dataset
 from trl import SFTConfig, SFTTrainer
 from unsloth import FastLanguageModel
@@ -86,17 +90,17 @@ print(f"train {len(split['train'])} mau, val {len(split['test'])} mau")
 
 trainer = SFTTrainer(
     model=model,
-    tokenizer=tokenizer,
+    processing_class=tokenizer,  # TRL moi: 'tokenizer' doi ten thanh 'processing_class'
     train_dataset=split["train"],
     eval_dataset=split["test"],
     args=SFTConfig(
         dataset_text_field="text",
-        max_seq_length=MAX_LEN,
+        max_length=MAX_LEN,  # TRL moi: 'max_seq_length' doi ten thanh 'max_length'
         per_device_train_batch_size=2,
         gradient_accumulation_steps=8,
         num_train_epochs=2,
         learning_rate=2e-4,
-        warmup_ratio=0.03,
+        warmup_steps=3,  # ~3% cua ~104 step (828 mau / batch 16 x 2 epoch); transformers moi bo warmup_ratio
         lr_scheduler_type="cosine",
         logging_steps=10,
         eval_strategy="steps",
