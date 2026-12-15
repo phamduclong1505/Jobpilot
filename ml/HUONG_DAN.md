@@ -23,13 +23,13 @@ python ml/train.py --test      # đo test, chỉ 1 lần khi đã chốt model
 | `cache/emb_bge_small.npz` | cache embedding câu (xoá được, chạy lại chậm ~10 phút) | `build_features.py` |
 | `features/{train,val,test}.csv` | 8 features mỗi cặp | `build_features.py` |
 | `features/skill_vocab.json` | vocab skill từ CV tập train | `build_features.py` |
-| `model/lgbm.txt`, `model/meta.json` | model + tham số, kết quả đánh giá | `train.py` |
+| `model/rf.joblib`, `model/meta.json` | model + tham số, kết quả đánh giá | `train.py` |
 
 ## Features ([match_features.py](../backend/app/match_features.py))
 Embedding bge-small (cosine toàn văn, độ phủ câu), skill (cover, Jaccard), số năm kinh nghiệm và chênh lệch với JD, word overlap.
 Không dùng feature chỉ phụ thuộc JD (model sẽ nhớ JD).
 
 ## Model
-Random Forest qua LightGBM (`LGBMClassifier(boosting_type="rf")`), 500 cây, class balanced. Grid 36 bộ (`num_leaves`, `min_child_samples`, `colsample_bytree`) chọn theo balanced acc trên val, hoà thì lấy AUC cao hơn; sau đó train lại bộ đã chọn trên train+val.
-`meta.json` ghi tham số theo tên của `LGBMClassifier` (`min_child_samples`, `colsample_bytree`, `subsample`). Kết quả hiện tại: [TIEN_DO_ML.md](TIEN_DO_ML.md).
-Lưu `lgbm.txt` + `meta.json`; backend đọc bằng `lgb.Booster`, không cần scikit-learn.
+Random Forest của scikit-learn (`RandomForestClassifier`): 500 cây CART chia nút theo Gini, bootstrap, class balanced. Grid 36 bộ (`max_leaf_nodes`, `min_samples_leaf`, `max_features`) chọn theo balanced acc trên val, hoà thì lấy AUC cao hơn; sau đó train lại bộ đã chọn trên train+val.
+`meta.json` ghi tham số theo tên của `RandomForestClassifier`. Kết quả hiện tại: [TIEN_DO_ML.md](TIEN_DO_ML.md).
+Lưu `rf.joblib` + `meta.json`; đọc lại bằng `joblib.load(...)` (cần scikit-learn), `predict_proba(X)[:, 1]` = P(Fit).
