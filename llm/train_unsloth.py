@@ -116,13 +116,43 @@ trainer = train_on_responses_only(
     instruction_part="<|im_start|>user\n",
     response_part="<|im_start|>assistant\n",
 )
+# Baseline: perplexity cua model goc (LoRA moi khoi tao, B=0 nen output = model goc) tren cung tap val
+base_metrics = trainer.evaluate()
+base_ppl = math.exp(base_metrics["eval_loss"])
+print(f"Baseline: eval_loss={base_metrics['eval_loss']:.4f} | perplexity={base_ppl:.2f}")
+trainer.log({"baseline/eval_loss": base_metrics["eval_loss"], "baseline/eval_perplexity": base_ppl})
+
 trainer.train()
 
-# Validation cuoi cung: eval_loss + perplexity
+# Validation cuoi cung: eval_loss + perplexity, so voi baseline
 metrics = trainer.evaluate()
 metrics["eval_perplexity"] = math.exp(metrics["eval_loss"])
+metrics["baseline_perplexity"] = base_ppl
 trainer.log_metrics("eval", metrics)
 trainer.log({"final/eval_perplexity": metrics["eval_perplexity"]})
+print(f"Perplexity: {base_ppl:.2f} -> {metrics['eval_perplexity']:.2f} "
+      f"({(1 - metrics['eval_perplexity'] / base_ppl) * 100:.1f}% giam)")
+
+# Ghi ket qua ra file de tai ve du an (Kaggle: tab Output, hoac
+#   kaggle kernels output <user>/<notebook> -p llm/results)
+import json
+
+OUT_DIR = "/kaggle/working" if os.path.isdir("/kaggle/working") else "."
+with open(os.path.join(OUT_DIR, "metrics.json"), "w", encoding="utf-8") as f:
+    json.dump(
+        {
+            "base_model": BASE_MODEL,
+            "hf_repo": HF_REPO,
+            "train_samples": len(split["train"]),
+            "val_samples": len(split["test"]),
+            "baseline_eval_loss": base_metrics["eval_loss"],
+            "baseline_perplexity": base_ppl,
+            **metrics,
+        },
+        f,
+        indent=2,
+    )
+print("Saved", os.path.join(OUT_DIR, "metrics.json"))
 
 token = get_secret("HF_TOKEN")
 
