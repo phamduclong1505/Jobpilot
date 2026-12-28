@@ -1,0 +1,21 @@
+Nguyen Van A - Backend / AI Engineer
+Email: a@example.com | Ho Chi Minh City | open to remote
+
+SUMMARY
+Backend engineer with 4 years of Python experience, last 1.5 years building LLM-powered features.
+
+EXPERIENCE
+TechCorp - Backend Engineer (2022 - now)
+- Built REST APIs with FastAPI and PostgreSQL serving 2M requests/day
+- Implemented a RAG chatbot over internal docs: chunking, embeddings, pgvector, BM25 hybrid search
+- Designed an evaluation set of 200 questions, improved recall@5 from 0.61 to 0.83 with reranking
+- Built tool-calling agents for ticket triage with OpenAI-compatible APIs
+WebStudio - Python Developer (2020 - 2022)
+- Developed Django applications and Celery background jobs
+- Wrote pytest test suites, CI with GitHub Actions, deployed with Docker on AWS EC2
+
+SKILLS
+Python, FastAPI, Django, PostgreSQL, pgvector, Redis, Docker, AWS, LLM APIs, embeddings, RAG, pytest
+
+EDUCATION
+B.Sc. Computer Science, University of Science, HCMC (2020)

@@ -1,74 +1,71 @@
 import { useState } from "react";
 import { api } from "../api";
+import { DemoPicker, ErrorBox, Icon, PageHead } from "../components/ui.jsx";
+import { DEMO_CVS } from "../demo/index.js";
 
 export default function CvPage({ resume, setResume }) {
-  const [parsed, setParsed] = useState(null);
-  const [meta, setMeta] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [draft, setDraft] = useState(resume); // chi thanh CV dung trong app khi bam Luu
+  const [reading, setReading] = useState(false);
+  const [over, setOver] = useState(false);
   const [error, setError] = useState("");
 
-  async function onUpload(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    setError("");
-    try {
-      const { text } = await api.extractText(file);
-      setResume(text);
-    } catch (err) {
-      setError(err.message);
-    }
-  }
+  const dirty = draft !== resume;
 
-  async function onParse() {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await api.parseCv(resume);
-      setParsed(res.result);
-      setMeta(res);
-    } catch (err) {
-      setError(err.message);
+  async function onFile(file) {
+    if (!file || reading) return;
+    if (!/\.(pdf|txt)$/i.test(file.name)) {
+      setError("Chỉ hỗ trợ file PDF hoặc TXT.");
+      return;
     }
-    setLoading(false);
+    setError("");
+    setReading(true);
+    try {
+      setDraft((await api.extractText(file)).text);
+    } catch (e) {
+      setError(e.message);
+    }
+    setReading(false);
   }
 
   return (
-    <section>
-      <h2>CV của bạn</h2>
-      <input type="file" accept=".pdf,.txt" onChange={onUpload} />
-      <textarea
-        rows={12}
-        placeholder="Upload PDF hoặc dán nội dung CV vào đây..."
-        value={resume}
-        onChange={(e) => setResume(e.target.value)}
-      />
-      <button onClick={onParse} disabled={!resume || loading}>
-        {loading ? "Đang phân tích..." : "Phân tích CV"}
-      </button>
-      {error && <p className="error">{error}</p>}
-
-      {parsed && (
-        <div className="card">
-          <p className="muted">
-            {meta.model} · {meta.latency}s
-          </p>
-          <h3>
-            {parsed.name} — {parsed.title}
-          </h3>
-          <p>Kinh nghiệm: {parsed.years_experience} năm</p>
-          <div className="tags">
-            {(parsed.skills || []).map((s) => (
-              <span key={s} className="tag">
-                {s}
-              </span>
-            ))}
-          </div>
-          <details>
-            <summary>JSON đầy đủ</summary>
-            <pre>{JSON.stringify(parsed, null, 2)}</pre>
-          </details>
+    <>
+      <PageHead title="CV của tôi">CV được lưu trong trình duyệt này và dùng khi chấm điểm hoặc chạy trợ lý.</PageHead>
+      <div className="split cv-split">
+        <div className="stack">
+          <label
+            className={`drop ${over ? "over" : ""}`}
+            onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => { e.preventDefault(); setOver(false); onFile(e.dataTransfer.files[0]); }}
+          >
+            <input type="file" accept=".pdf,.txt" disabled={reading}
+              onChange={(e) => { onFile(e.target.files[0]); e.target.value = ""; }} />
+            <Icon name="upload" size={24} />
+            <span><b>{reading ? "Đang đọc file..." : "Chọn hoặc kéo thả CV vào đây"}</b><small>PDF hoặc TXT</small></span>
+          </label>
+          <DemoPicker label="Chưa có CV? Dùng CV demo:" items={DEMO_CVS} value={draft} disabled={reading}
+            confirmText="Thay CV hiện tại bằng CV demo?" onPick={(text) => { setDraft(text); setError(""); }} />
+          <ErrorBox>{error}</ErrorBox>
         </div>
-      )}
-    </section>
+        <div className="stack">
+          <label className="field">
+            Nội dung CV
+            <textarea rows={18} placeholder="Hoặc dán nội dung CV vào đây" value={draft} disabled={reading}
+              onChange={(e) => setDraft(e.target.value)} />
+          </label>
+          <div className="actions">
+            <button className="btn primary" onClick={() => setResume(draft)} disabled={!draft.trim() || !dirty || reading}>
+              Lưu CV
+            </button>
+            {(draft || resume) && (
+              <button className="btn quiet" disabled={reading} onClick={() => { setDraft(""); setResume(""); }}>Xóa CV</button>
+            )}
+            <span className={`save-state ${dirty ? "warn-text" : ""}`} role="status">
+              {dirty ? "Có thay đổi chưa lưu" : resume && <><Icon name="check" size={18} /> Đã lưu</>}
+            </span>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

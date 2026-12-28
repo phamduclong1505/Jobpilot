@@ -1,7 +1,12 @@
 const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 async function request(path, options = {}) {
-  const res = await fetch(BASE + path, options);
+  let res;
+  try {
+    res = await fetch(BASE + path, options);
+  } catch {
+    throw new Error("Không kết nối được máy chủ. Hãy thử lại sau.");
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const d = data.detail;
@@ -18,15 +23,11 @@ const post = (path, body) =>
   });
 
 export const api = {
-  stats: () => request("/api/index/stats"),
-  ingest: (queries, per_query) => post("/api/index/ingest", { queries, per_query }),
-
   extractText: (file) => {
     const form = new FormData();
     form.append("file", file);
     return request("/api/cv/extract-text", { method: "POST", body: form });
   },
-  parseCv: (resume) => post("/api/cv/parse", { resume }),
 
   search: (query, config) => post("/api/search", { query, config }),
   ask: (query, config) => post("/api/ask", { query, config }),
@@ -34,11 +35,4 @@ export const api = {
   match: (body) => post("/api/match", body),
 
   runAgent: (body) => post("/api/agent/run", body),
-  agentTools: () => request("/api/agent/tools"),
-  runs: () => request("/api/agent/runs"),
-  run: (id) => request(`/api/agent/runs/${id}`),
-
-  memory: () => request("/api/memory"),
-  addMemory: (text, kind) => post("/api/memory", { text, kind }),
-  deleteMemory: (id) => request(`/api/memory/${id}`, { method: "DELETE" }),
 };

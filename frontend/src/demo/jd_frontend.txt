@@ -1,0 +1,21 @@
+Frontend Developer (React) - Demo Company
+Remote
+
+ABOUT THE ROLE
+Join a small product team building analytics dashboards used by online stores every day.
+
+RESPONSIBILITIES
+- Build user interfaces with React and TypeScript
+- Improve page speed and Core Web Vitals in our Next.js application
+- Work with designers to turn Figma files into reusable components
+- Write unit and component tests
+
+REQUIREMENTS
+- 2+ years of experience with React and TypeScript
+- Solid HTML, CSS and JavaScript; Tailwind CSS is a plus
+- Experience with Next.js and server-side rendering
+- Testing with Jest and React Testing Library
+
+NICE TO HAVE
+- GraphQL
+- Accessibility (WCAG) experience

@@ -1,5 +1,6 @@
 import io
 import json
+import logging
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
@@ -10,6 +11,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, UploadFile  # noqa: E
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 from pypdf import PdfReader  # noqa: E402
+from sqlalchemy.exc import SQLAlchemyError  # noqa: E402
 from sqlmodel import Session, select  # noqa: E402
 
 import os  # noqa: E402
@@ -21,6 +23,8 @@ from .agent.core import Budget  # noqa: E402
 from .db import AgentRun, engine, get_session, init_db  # noqa: E402
 from .rag.answer import ask  # noqa: E402
 from .rag.retriever import RetrievalConfig, get_index  # noqa: E402
+
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -170,14 +174,18 @@ def agent_run(req: AgentReq):
     model = llm.default_model("agent")
     budget = Budget(max_steps=4, max_cost_usd=0.05)
     out, _ = guarded(career.run, req.resume[:MAX_CHARS], req.request, model, budget)
-    with Session(engine) as s:
-        run = AgentRun(request=req.request, final=out["final"], stopped=out["stopped"],
-                       result=json.dumps({k: out[k] for k in ("shortlist", "matches")}, default=str),
-                       trace=json.dumps(out["trace"], default=str), usage=json.dumps(out["usage"]))
-        s.add(run)
-        s.commit()
-        s.refresh(run)
-    return {"run_id": run.id, "model": model, **out}
+    run_id = None
+    try:
+        with Session(engine) as s:
+            run = AgentRun(request=req.request, final=out["final"], stopped=out["stopped"],
+                           result=json.dumps({k: out[k] for k in ("shortlist", "matches")}, default=str),
+                           trace=json.dumps(out["trace"], default=str), usage=json.dumps(out["usage"]))
+            s.add(run)
+            s.commit()
+            run_id = run.id
+    except SQLAlchemyError:  # luu lich su loi (vd. DB cu lech schema) khong duoc lam mat ket qua agent
+        log.exception("could not save agent run")
+    return {"run_id": run_id, "model": model, **out}
 
 
 @app.get("/api/agent/tools")

@@ -1,0 +1,22 @@
+Senior Python Backend Engineer (AI Platform) - Demo Company
+Remote, Asia time zones
+
+ABOUT THE ROLE
+We are building an assistant that answers questions over our customers' internal documents. You will own the backend services behind it.
+
+RESPONSIBILITIES
+- Design and maintain REST APIs with Python and FastAPI
+- Build retrieval pipelines: chunking, embeddings, vector search and reranking
+- Integrate LLM APIs and tool-calling agents into the product
+- Write automated tests and keep CI/CD pipelines healthy
+
+REQUIREMENTS
+- 3+ years of backend experience with Python (FastAPI or Django)
+- Strong knowledge of PostgreSQL and Redis
+- Experience with RAG systems, embeddings or vector databases
+- Experience with Docker and AWS
+- Good written English
+
+NICE TO HAVE
+- Kubernetes and Terraform
+- Experience evaluating LLM output quality
