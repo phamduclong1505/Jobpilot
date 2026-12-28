@@ -2,13 +2,12 @@
 import json
 import os
 import sys
-from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 EVAL = ROOT / "eval"
 FIXTURES = EVAL / "fixtures"
-README = EVAL / "README.md"
+README = ROOT / "README.md"
 
 
 def setup(corpus: str = "fixtures", offline: bool = False):
@@ -37,12 +36,12 @@ def read_jsonl(path) -> list[dict]:
 
 
 def write_result(eval_name: str, markdown: str):
-    """Ghi bang ket qua vao eval/README.md, thay doan giua <!-- results:<eval_name> --> va <!-- /results:<eval_name> -->."""
+    """Ghi bang ket qua vao README.md o goc repo, thay doan giua <!-- results:<eval_name> --> va <!-- /results:<eval_name> -->."""
     start, end = f"<!-- results:{eval_name} -->", f"<!-- /results:{eval_name} -->"
     text = README.read_text(encoding="utf-8")
     if start not in text or end not in text:
         raise SystemExit(f"README thieu marker {start} ... {end}")
-    body = f"Chạy ngày {date.today():%d/%m/%Y}.\n\n{markdown.strip()}"
+    body = markdown.strip()
     head, rest = text.split(start, 1)
-    README.write_text(f"{head}{start}\n{body}\n{end}{rest.split(end, 1)[1]}", encoding="utf-8")
-    print(f"-> eval/README.md (results:{eval_name})")
+    README.write_text(f"{head}{start}\n{body}\n{end}{rest.split(end, 1)[1]}", encoding="utf-8", newline="\n")
+    print(f"-> README.md (results:{eval_name})")
