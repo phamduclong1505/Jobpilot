@@ -53,13 +53,12 @@ class Classifier:
         self.emb = Embedder()
 
     def p_fit(self, cv: str, jd: str) -> float:
-        import pandas as pd
-        from .match_features import FEATURE_NAMES, pair_features, sentences
+        from .match_features import pair_features, sentences
 
         s_cv, s_jd = sentences(cv), sentences(jd)
         vecs = self.emb.embed(s_cv + s_jd)
         x = pair_features(cv, jd, vecs[:len(s_cv)], vecs[len(s_cv):], self.vocab)
-        return float(self._predict(pd.DataFrame([x], columns=FEATURE_NAMES))[0])
+        return float(self._predict(x.reshape(1, -1))[0])
 
 
 _clf: Classifier | None = None

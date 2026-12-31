@@ -10,10 +10,9 @@ python-dotenv==1.0.1
 httpx>=0.27
 psycopg2-binary>=2.9  # Postgres + pgvector khi deploy
 # Classifier MATCH (ml/train.py): Random Forest + embedding bge-small (onnx)
-scikit-learn>=1.4
-joblib>=1.3
+# pandas/scikit-learn/joblib nam o requirements-dev.txt: lightgbm tu import neu co -> ton ~100MB RAM (Render free 512MB).
+# Neu deploy rf.joblib thay cho lgbm.txt thi phai them lai scikit-learn + joblib o day.
 lightgbm>=4  # doc model cu ml/data/model/lgbm.txt
-pandas>=2
 onnxruntime>=1.17
 tokenizers>=0.15,<1  # 1.0 bo Tokenizer.enable_truncation (app/match_features.py)
 huggingface_hub>=0.20

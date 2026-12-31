@@ -58,14 +58,18 @@ def sentences(text: str, min_words: int = 3, max_words: int = 60) -> list[str]:
 class Embedder:
     """bge-small qua onnxruntime + tokenizers (khong can torch). Cache: dict hash -> vector."""
 
-    def __init__(self, cache: dict[str, np.ndarray] | None = None, batch: int = 128):
+    def __init__(self, cache: dict[str, np.ndarray] | None = None, batch: int = 8):
         from huggingface_hub import hf_hub_download
         import onnxruntime as ort
         from tokenizers import Tokenizer
 
         self.tok = Tokenizer.from_file(hf_hub_download(EMB_MODEL, "tokenizer.json"))
         self.tok.enable_truncation(256)
-        self.sess = ort.InferenceSession(hf_hub_download(EMB_MODEL, "onnx/model.onnx"),
+        # Tiet kiem RAM (Render free 512MB): batch nho, khong giu arena. Ket qua embedding khong doi.
+        opts = ort.SessionOptions()
+        opts.enable_cpu_mem_arena = False
+        opts.enable_mem_pattern = False
+        self.sess = ort.InferenceSession(hf_hub_download(EMB_MODEL, "onnx/model.onnx"), opts,
                                          providers=["CPUExecutionProvider"])
         self.cache = cache if cache is not None else {}
         self.batch = batch
