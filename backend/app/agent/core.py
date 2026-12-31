@@ -171,7 +171,7 @@ def run_react(ctx: RunContext, system: str, user: str, tools: list[Tool],
             try:
                 if err:
                     raise err
-                with llm.track_usage() as tu:  # LLM goi long trong tool (vd. match_resume)
+                with llm.track_usage() as tu:  # LLM goi long trong tool
                     try:
                         result, ok = tool.call(c.arguments), True
                     finally:

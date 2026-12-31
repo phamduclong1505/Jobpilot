@@ -172,13 +172,13 @@ class AgentReq(BaseModel):
 @app.post("/api/agent/run")
 def agent_run(req: AgentReq):
     model = llm.default_model("agent")
-    budget = Budget(max_steps=6, max_cost_usd=0.05)  # search, get_job, match, shortlist, tra loi + 1 du phong
+    budget = Budget(max_steps=6, max_cost_usd=0.05)  # search, get_job, remember, shortlist, tra loi + 1 du phong
     out, _ = guarded(career.run, req.resume[:MAX_CHARS], req.request, model, budget)
     run_id = None
     try:
         with Session(engine) as s:
             run = AgentRun(request=req.request, final=out["final"], stopped=out["stopped"],
-                           result=json.dumps({k: out[k] for k in ("shortlist", "matches")}, default=str),
+                           result=json.dumps({"shortlist": out["shortlist"]}, default=str),
                            trace=json.dumps(out["trace"], default=str), usage=json.dumps(out["usage"]))
             s.add(run)
             s.commit()
@@ -190,7 +190,7 @@ def agent_run(req: AgentReq):
 
 @app.get("/api/agent/tools")
 def agent_tools():
-    tools = career.build_tools("", {"seen": set(), "shortlist": [], "matches": {}})
+    tools = career.build_tools({"seen": set(), "shortlist": []})
     out = []
     for t in tools:
         params = t.schema["function"]["parameters"]

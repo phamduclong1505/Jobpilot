@@ -59,7 +59,7 @@ Cho điểm 0–100, nhãn phù hợp hay không, kỹ năng đã có và còn t
 | Sau fine-tune | **0,74** | **2,10** |
 
 ### Trợ lý
-Tự tìm việc, chấm CV và chọn danh sách rút gọn theo yêu cầu.
+Tự tìm việc và chọn danh sách rút gọn hợp với CV theo yêu cầu.
 - **ReAct agent** (tự viết): LLM chọn công cụ, xem kết quả rồi quyết định bước tiếp theo.
 - **Pydantic**: kiểm tra tham số LLM gửi cho công cụ; sai thì báo lại để LLM tự sửa.
 - **Giới hạn tài nguyên**: dừng khi chạm mức bước, token, chi phí hoặc thời gian.
@@ -104,7 +104,7 @@ npm install
 npm run dev
 ```
 
-Chấm CV và Trợ lý cần model giải thích: chạy theo [llm/serving/](llm/serving/README.md), hoặc đặt `EXPLAIN_MODEL=groq-gpt-oss` trong `backend/.env`.
+Chấm CV cần model giải thích: chạy theo [llm/serving/](llm/serving/README.md), hoặc đặt `EXPLAIN_MODEL=groq-gpt-oss` trong `backend/.env`.
 
 Chạy test từ thư mục gốc: `pytest -q backend/tests`. Script đánh giá nằm trong [eval/](eval/).
 

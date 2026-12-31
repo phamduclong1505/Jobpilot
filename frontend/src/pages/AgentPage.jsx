@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { ErrorBox, Loading, NeedCv, PageHead, RichText, ScorePill, Suggestions, useRequest } from "../components/ui.jsx";
+import { ErrorBox, Loading, NeedCv, PageHead, RichText, Suggestions, useRequest } from "../components/ui.jsx";
 
 const STOP_LABEL = {
   done: "Hoàn thành",
@@ -13,7 +13,6 @@ const STOP_LABEL = {
 const TOOL_LABEL = {
   search_jobs: "Tìm việc",
   get_job: "Đọc chi tiết tin",
-  match_resume: "Chấm CV",
   shortlist: "Chọn danh sách rút gọn",
 };
 
@@ -67,10 +66,6 @@ function describe(e, names) {
   if (e.name === "search_jobs") {
     const seniority = [].concat(a.seniority || []).join(", ");
     return [a.query && `“${a.query}”`, a.remote && "làm từ xa", a.location, seniority].filter(Boolean).join(" · ");
-  }
-  if (e.name === "match_resume") {
-    const score = e.ok && (e.result || "").match(/"score": (\d+)/);
-    return [names.get(a.job_id), score && `${score[1]}/100 điểm`].filter(Boolean).join(" · ");
   }
   if (e.name === "get_job") return names.get(a.job_id) || "";
   if (e.name === "shortlist") return [].concat(a.items || []).map((x) => names.get(x?.job_id)).filter(Boolean).join(" · ");
@@ -139,7 +134,6 @@ function Result({ res }) {
                   <p className="job-company">{[s.company, s.location].filter(Boolean).join(" · ")}</p>
                   {s.reason && <p className="job-snippet">{s.reason}</p>}
                 </div>
-                {s.match != null && <div className="job-actions"><ScorePill score={s.match} /></div>}
               </article>
             ))}
           </div>
@@ -164,7 +158,7 @@ export default function AgentPage({ resume, onOpenCv }) {
   return (
     <>
       <PageHead title="Để trợ lý tìm việc giúp bạn">
-        Nói điều bạn muốn. Trợ lý sẽ tìm tin, chấm CV với tin tốt nhất và gửi lại danh sách rút gọn.
+        Nói điều bạn muốn. Trợ lý sẽ tìm tin, chọn việc hợp với CV và gửi lại danh sách rút gọn.
       </PageHead>
       {!resume.trim() ? <NeedCv onOpenCv={onOpenCv}>Trợ lý cần CV để chọn việc hợp với bạn.</NeedCv> : (
         <>
@@ -174,7 +168,7 @@ export default function AgentPage({ resume, onOpenCv }) {
             <button className="btn primary" disabled={busy}>{busy ? "Đang chạy..." : "Bắt đầu tìm"}</button>
           </form>
           <Suggestions disabled={busy} onPick={setRequest}
-            items={["Tìm 3 job remote về LLM/RAG, chấm job tốt nhất", "Tìm job backend Python cho junior"]} />
+            items={["Tìm 3 job remote về LLM/RAG", "Tìm job backend Python cho junior"]} />
           <ErrorBox>{error}</ErrorBox>
           {busy && <Loading label="Trợ lý đang tìm và so sánh..." rows={2} />}
           {!busy && data && <Result res={data} />}
