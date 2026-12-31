@@ -10,12 +10,15 @@
 Van ban duoc lam sach giong luc tao du lieu train (app/text_clean.py).
 """
 import json
+import logging
 import os
 import threading
 from pathlib import Path
 
 from . import llm, prompts
 from .text_clean import clean_text
+
+log = logging.getLogger(__name__)
 
 EXPLAIN_MAX_CHARS = 4000  # = MAX_CHARS trong llm/prepare_data.py
 MODEL_DIR = Path(os.getenv("MATCH_ML_DIR", Path(__file__).resolve().parents[1] / "models" / "match"))
@@ -76,7 +79,18 @@ def classifier() -> Classifier:
 
 def explain(resume: str, jd: str, label: str) -> dict:
     user = prompts.explain_user(resume[:EXPLAIN_MAX_CHARS], jd[:EXPLAIN_MAX_CHARS], label)
-    data, _ = llm.chat_json(os.getenv("EXPLAIN_MODEL", "jobpilot-ft"), prompts.EXPLAIN_SYSTEM, user)
+    data = {}
+    # Space ZeroGPU hay ngu/het quota -> dung model du phong; ca hai loi thi van tra ve diem, khong co giai thich
+    models = [os.getenv("EXPLAIN_MODEL", "jobpilot-ft"), os.getenv("EXPLAIN_FALLBACK_MODEL", "groq-gpt-oss")]
+    for name in dict.fromkeys(models):
+        try:
+            out, _ = llm.chat_json(name, prompts.EXPLAIN_SYSTEM, user)
+            if not isinstance(out, dict):
+                raise ValueError("explanation is not a JSON object")
+            data = out
+            break
+        except Exception:
+            log.warning("explain model '%s' failed", name, exc_info=True)
     return {"matched_skills": _str_list(data.get("matched_skills")),
             "missing_skills": _str_list(data.get("missing_skills")),
             "summary": str(data.get("reason", ""))}

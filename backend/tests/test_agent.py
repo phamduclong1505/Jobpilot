@@ -128,3 +128,30 @@ def test_career_agent_end_to_end(fake_llm, fixture_index):
     assert [e["ok"] for e in out["trace"] if e["kind"] == "tool"] == [True, False, True]
     assert out["usage"]["llm_calls"] == 4
     assert any(m.kind == "episode" and "Promptly" in m.text for m in memory.all_items())
+
+
+def test_explain_falls_back_when_model_fails(monkeypatch):
+    from app import llm, match as m
+    monkeypatch.setenv("EXPLAIN_MODEL", "jobpilot-ft")
+    monkeypatch.setenv("EXPLAIN_FALLBACK_MODEL", "groq-gpt-oss")
+    used = []
+
+    def space_down(name, messages, tools=None, temperature=0.2):
+        used.append(name)
+        if name == "jobpilot-ft":
+            raise TimeoutError("space is sleeping")
+        return llm.Completion('{"matched_skills": ["Go"], "missing_skills": [], "reason": "ok"}', [])
+
+    monkeypatch.setattr(llm, "complete", space_down)
+    assert m.explain("cv", "jd", "Fit") == {"matched_skills": ["Go"], "missing_skills": [], "summary": "ok"}
+    assert used == ["jobpilot-ft", "groq-gpt-oss"]
+
+
+def test_explain_all_models_down_returns_empty(monkeypatch):
+    from app import llm, match as m
+
+    def down(*a, **kw):
+        raise TimeoutError("down")
+
+    monkeypatch.setattr(llm, "complete", down)
+    assert m.explain("cv", "jd", "Fit") == {"matched_skills": [], "missing_skills": [], "summary": ""}
