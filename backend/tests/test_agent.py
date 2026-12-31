@@ -155,3 +155,19 @@ def test_explain_all_models_down_returns_empty(monkeypatch):
 
     monkeypatch.setattr(llm, "complete", down)
     assert m.explain("cv", "jd", "Fit") == {"matched_skills": [], "missing_skills": [], "summary": ""}
+
+
+def test_final_turn_retries_when_model_calls_tool(monkeypatch):
+    from app import llm
+    from app.agent.core import Budget, RunContext, run_react
+    script = [RuntimeError("400 tool_use_failed: Tool choice is none"), llm.Completion("Best job: X", [])]
+
+    def fake(name, messages, tools=None, temperature=0.2):
+        item = script.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr(llm, "complete", fake)
+    res = run_react(RunContext(model="groq-gpt-oss", budget=Budget(max_steps=0)), "s", "u", [])
+    assert (res.final, res.stopped) == ("Best job: X", "max_steps")

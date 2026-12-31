@@ -210,11 +210,17 @@ def run_react(ctx: RunContext, system: str, user: str, tools: list[Tool],
     ctx.event("stop", reason=stopped)
     messages.append({"role": "user", "content": "Budget exhausted. Stop calling tools and give your best "
                                                 "final answer with what you already have."})
-    try:
-        out = ctx.llm(messages, None)
-        return AgentResult(out.content, stopped, messages, stats)
-    except Exception as e:
-        return AgentResult(f"(stopped: {stopped}; {e})", stopped, messages, stats)
+    for _ in range(2):
+        try:
+            out = ctx.llm(messages, None)
+            return AgentResult(out.content, stopped, messages, stats)
+        except Exception as e:
+            ctx.event("final_failed", error=str(e)[:400])
+            if "tool_use_failed" not in str(e):
+                break
+            # model van co goi tool du khong duoc phep -> nhac lai 1 lan
+            messages.append({"role": "user", "content": "Tools are no longer available. Reply in plain text only."})
+    return AgentResult(f"(stopped: {stopped})", stopped, messages, stats)
 
 
 def _inline_refs(schema: dict) -> dict:

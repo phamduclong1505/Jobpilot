@@ -172,7 +172,7 @@ class AgentReq(BaseModel):
 @app.post("/api/agent/run")
 def agent_run(req: AgentReq):
     model = llm.default_model("agent")
-    budget = Budget(max_steps=4, max_cost_usd=0.05)
+    budget = Budget(max_steps=6, max_cost_usd=0.05)  # search, get_job, match, shortlist, tra loi + 1 du phong
     out, _ = guarded(career.run, req.resume[:MAX_CHARS], req.request, model, budget)
     run_id = None
     try:
